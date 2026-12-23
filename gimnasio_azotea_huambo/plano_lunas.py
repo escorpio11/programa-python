@@ -50,6 +50,7 @@ ROJO = HexColor("#C4161C")
 VIOLETA, VIOLETA_CL = HexColor("#6F2F96"), HexColor("#E5D6F0")
 ACERO, VINILO = HexColor("#7C2A22"), HexColor("#F7E6B8")
 BLANCO, CONCRETO = HexColor("#FFFFFF"), HexColor("#ECEBE7")
+ALU, FIJA_CL, ABRE_CL, OSCURO = (HexColor(q) for q in ("#5C626B", "#EFF2F5", "#CDE5F5", "#3B3E45"))    # aluminio, luna fija, luna que se abre, letra F
 MM = 72 / 25.4
 F, FB = "LS", "LSB"
 RUTA_F = "/usr/share/fonts/truetype/liberation/LiberationSans-%s.ttf"
@@ -403,8 +404,8 @@ def planta(h, x0, y0):
 
 # --------------------------------------------------------------------------- detalles
 def detalle_1(h, x, y):
-    """Diseño típico del vano, según el bosquejo del propietario."""
-    h.titulo(x + 3, y + 7.5, 1, "DISEÑO DE LAS LUNAS", "para todos los vanos")
+    """Diseño típico del vano: una luna fija y una que se abre, sobre estructura de aluminio."""
+    h.titulo(x + 3, y + 7.5, 1, "DISEÑO DE LAS LUNAS", "para todos los vanos, medidas en el plano L-02")
     cl, a = x + 29.0, 6.6                            # columna izquierda y su ancho
     v0, v1 = cl + a, cl + a + 56.0
     cr = v1 + a
@@ -421,28 +422,35 @@ def detalle_1(h, x, y):
     for q in (cl, v1):
         h.achurado([(q, y_inf + 0.4), (q + a, y_inf + 0.4), (q + a, y_piso), (q, y_piso)], sep=1.6)
     h.linea(cl - 3, y_piso, cr + 3, y_piso, g=0.5)
-    # lunas
+    # lunas: arriba fija y batiente, abajo fija y corrediza, intercaladas; lo gris es la estructura
     n = 4
     p = (v1 - v0) / n
-    h.rect(v0, y_inf + 0.4, v1, y_par, color=None, relleno=AZUL_CL)
-    for i in range(n):
-        for a0, a1 in ((y_inf + 0.4, y_tra), (y_tra, y_par)):
-            h.rect(v0 + i * p, a0, v0 + (i + 1) * p, a1, color=AZUL, g=0.4)
-        # batientes: flecha curva
-        cx, cy = v0 + (i + 0.5) * p, (y_inf + y_tra) / 2
-        arco = [(cx + 2.9 * math.cos(t), cy - 0.2 + 3.1 * math.sin(t)) for t in [math.radians(-80 + 150 * j / 14) for j in range(15)]]
-        h.flecha(arco[:-1] + [(cx - 1.2, cy + 3.3)], color=AZUL, g=0.4, tam=2.3)
+    h.rect(v0, y_inf + 0.4, v1, y_par, color=None, relleno=ALU)
     ym = (y_tra + y_par) / 2 - 3
-    h.flecha([(v0 + 1.75 * p, ym), (v0 + 1.18 * p, ym)], color=AZUL, g=0.5, tam=3.0)
-    h.flecha([(v0 + 2.25 * p, ym), (v0 + 2.82 * p, ym)], color=AZUL, g=0.5, tam=3.0)
+    for i in range(n):
+        abre = i % 2 == 1
+        mi, md = (0.3, 0.7) if abre else (1.4 if i == 0 else 0.7, 0.3)
+        md = 1.4 if i == n - 1 else md
+        xa, xb = v0 + i * p + mi, v0 + (i + 1) * p - md
+        cx, cy = (xa + xb) / 2, (y_inf + y_tra) / 2 + 0.4
+        co = AZUL if abre else OSCURO
+        for a0, a1 in ((y_inf + 1.8, y_tra - 0.7), (y_tra + 0.7, y_par - 1.4)):
+            h.rect(xa, a0, xb, a1, color=None, relleno=ABRE_CL if abre else FIJA_CL)
+        h.texto("B" if abre else "F", cx - (2.6 if abre else 0), cy, t=4.2, negrita=True, color=co)
+        h.texto("C" if abre else "F", cx, ym - (3.4 if abre else 0), t=5.0, negrita=True, color=co)
+        if abre:
+            arco = [(cx + 2.4 + 1.9 * math.cos(t), cy - 0.2 + 2.1 * math.sin(t)) for t in [math.radians(-80 + 150 * j / 14) for j in range(15)]]
+            h.flecha(arco[:-1] + [(cx + 1.5, cy + 2.2)], color=AZUL, g=0.4, tam=1.7)
+            h.flecha([(cx + 3.8, ym + 2.6), (cx - 3.8, ym + 2.6)], color=AZUL, g=0.5, tam=2.8)
     h.linea(v0, y_par, v1, y_par, color=NEGRO, g=0.9)
     h.texto("Parapeto existente", (v0 + v1) / 2, (y_par + y_piso) / 2, t=3.3, fondo=BLANCO)
     # rótulos a la izquierda, con flecha (como en el bosquejo)
     tx = x + 3.2
     for txt, yy, xf, yf, neg, co in (
             ("Viguetas:\nrecubrir en\nvinílico", y_sup + 6.4, cl + 2.2, y_sup + 6.4, False, NEGRO),
-            ("LUNAS\nBATIENTES", y_inf + 7.0, v0 + 2.6, y_inf + 7.0, True, AZUL),
-            ("LUNAS\nCORREDIZAS", ym, v0 + 4.6, ym, True, AZUL),
+            ("ARRIBA\nF fija\nB batiente", y_inf + 7.0, v0 + 3.4, y_inf + 7.0, True, AZUL),
+            ("ABAJO\nF fija\nC corrediza", y_tra + 10.6, v0 + 3.4, y_tra + 10.6, True, AZUL),
+            ("Estructura\nde aluminio", y_par - 12.4, v0 + 0.7, y_par - 12.4, False, NEGRO),
             ("Protección\ngota de agua\n(detalle 2)", y_par + 0.2, v0 + 2.6, y_par, False, NEGRO)):
         h.texto(txt, tx, yy, t=3.1, negrita=neg, color=co, al="i")
         w = max(h.ancho(q, 3.1, neg) for q in txt.split("\n"))
@@ -456,7 +464,7 @@ def detalle_1(h, x, y):
     h.cota_v(y_inf, y_par, xd, None, color=ROJO)
     h.texto("altura libre (ver planta)", xd + 3.2, (y_inf + y_par) / 2, t=3.1, color=ROJO, rot=90)
     yb = y_piso + 5.2
-    h.cota_h(v0, v1, yb, "ancho del vano (ver planta)", t=3.1, dy=3.2)
+    h.cota_h(v0, v1, yb, "ancho del vano, dividido en lunas de unos 60 cm", t=3.1, dy=3.2)
 
 
 def detalle_2(h, x, y, w):
@@ -525,7 +533,7 @@ def detalle_3(h, x, y):
     for q in (x0 + 0.6, x1 - 4.4):
         h.rect(q, y_sup - 4.2, q + 3.8, y_sup - 0.4, color=ACERO, g=0.4, relleno=BLANCO)
     vigueta(h, x0, x1, y_sup, y_inf, 5)
-    h.texto("Lunas batientes hasta la parte inferior de la vigueta", (x0 + x1) / 2, y_inf + 9.4, t=3.1, color=AZUL, fondo=AZUL_CL)
+    h.texto("Lunas hasta la parte inferior de la vigueta", (x0 + x1) / 2, y_inf + 9.4, t=3.1, color=AZUL, fondo=AZUL_CL)
     # rótulos
     h.texto("Calamina", x0 + 13, y + 24.0, t=3.3)
     h.flecha([(x0 + 13, y + 26.6), (x0 + 13, y_cal - 1.6)], g=0.25, tam=2.0)
@@ -565,7 +573,7 @@ def detalle_4(h, x, y):
     for i, dx in ((0, -9.0), (1, -5.0), (2, 0), (3, 5.0), (4, 9.0)):
         h.flecha([(cx + dx, yv - (2.4 if abs(dx) < 8 else 0.6)), (vig[i] + (0.6 if i < 2 else -0.6 if i > 2 else 0), y_vig + 0.9)], color=ACERO, g=0.22, tam=1.9)
     h.texto("LUNAS", cx, y_vig + 21.0, t=4.0, negrita=True, color=AZUL)
-    h.texto("batientes arriba y corredizas abajo\n(detalle 1)", cx, y_vig + 28.6, t=3.1, color=AZUL)
+    h.texto("sobre estructura de aluminio\n(detalle 1)", cx, y_vig + 28.6, t=3.1, color=AZUL)
     h.texto("Entre viguetas: recubrir en vinílico", cx, y + 19.4, t=3.3)
     h.flecha([(vig[1] + 8.5, y + 21.8), (vig[1] + 8.5, y_cal + 5.6)], g=0.25, tam=2.0)
     h.texto("Parapeto existente", cx, y_par + 5.0, t=3.2, fondo=BLANCO)
@@ -586,7 +594,7 @@ def detalle_4(h, x, y):
 def leyenda(h, x, y):
     h.texto("LEYENDA", x + 4, y + 5.6, t=3.8, negrita=True, al="i")
     xs, xt = x + 4, x + 21
-    filas = ["Columna o muro ya construido: no lleva lunas", "Lunas: batientes arriba, corredizas abajo", "Luna tipo espejo, refleja hacia el interior",
+    filas = ["Columna o muro ya construido: no lleva lunas", "Lunas sobre estructura de aluminio (detalle 1)", "Luna tipo espejo, refleja hacia el interior",
              "Altura libre, del parapeto a la vigueta", "Sin medir: se tomó la del lado Este"]
     for i, t in enumerate(filas):
         q = y + 12.6 + i * 7.6
@@ -608,7 +616,7 @@ def leyenda(h, x, y):
 def notas(h, x, y):
     h.texto("NOTAS", x + 4, y + 5.6, t=3.8, negrita=True, al="i")
     lista = ["Medidas en metros. Verificar en\nobra antes de fabricar.", "La zona de viguetas se recubre\nen vinílico.",
-             "La protección gota de agua va\nsobre todo parapeto con lunas.", "Los perfiles y el vidrio los define\nel vidriero."]
+             "La protección gota de agua va\nsobre todo parapeto con lunas.", "El vidriero define perfiles y vidrio\nsegún el viento en tercer piso."]
     q = y + 13.4
     for i, t in enumerate(lista, 1):
         h.texto("%d." % i, x + 4, q - 2.0, t=3.1, al="i", negrita=True)
@@ -629,7 +637,7 @@ def rotulo(h, x, y, x1, y1):
     h.linea(xm, yq, xm, y1, g=0.2)
     h.texto("Planta: 1/%d en hoja A3" % ESCALA, x + 3, yq + 5.0, t=2.9, al="i")
     h.texto("Detalles: sin escala", x + 3, yq + 10.0, t=2.9, al="i")
-    h.texto("Diciembre 2026", x + 3, yq + 15.0, t=2.9, al="i")
+    h.texto("Diciembre 2026, versión 2", x + 3, yq + 15.0, t=2.9, al="i")
     h.texto("L-01", (xm + x1) / 2, (yq + y1) / 2, t=7.6, negrita=True)
 
 

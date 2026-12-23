@@ -44,20 +44,25 @@ bloque DATOS de `plano_lunas.py`; la segunda hoja las lee de ahí.
 | Hoja | Archivo | Se genera con | Contenido |
 |---|---|---|---|
 | L-01 | `Plano_Lunas_Azotea_A3.pdf` | `python3 plano_lunas.py` | Planta 1/75 y cuatro detalles: diseño, gota de agua, vigueta Este, viguetas Norte |
-| L-02 | `Plano_Lunas_Medidas_por_Vano_A3.pdf` | `python3 plano_lunas_vanos.py` | Vista 1/40 de los 10 vanos con la medida de cada luna: 19 fijas, 19 corredizas, 38 batientes |
+| L-02 | `Plano_Lunas_Medidas_por_Vano_A3.pdf` | `python3 plano_lunas_vanos.py` | Vista 1/50 de los 10 vanos con la medida de cada luna, módulo típico de la estructura y cuadro: 118 lunas (62 fijas, 28 corredizas, 28 batientes) |
 
-Reparto de la hoja L-02 (se cambia en DATOS DEL REPARTO):
+Reparto de las lunas, versión 2 (se cambia en DATOS DEL REPARTO de `plano_lunas_vanos.py`):
 
-- **Parte baja a 0.95 m en todos los vanos**; la batiente absorbe la pendiente del techo (de 0.32 a 0.86 m).
-  El bosquejo no daba esta altura: es una propuesta.
-- Cuatro hojas por vano (fija, corrediza, corrediza, fija), como en el bosquejo. Dos en los vanos de 1.00 y
-  1.35 m, con la corrediza junto a la columna; ocho en el frente de 6.49 m.
-- La salida de tubo del vano E2 va por la hoja fija.
+- **Lunas de unos 60 cm** (a pedido del propietario, por el viento en tercer piso): cada vano se divide en
+  franjas iguales, lo más cerca posible de 0.60 m. Quedan entre 0.50 y 0.675 m a ejes de perfil.
+- **Intercaladas**: una franja fija abajo y arriba, y la siguiente con corrediza abajo y batiente arriba.
+  En las dos esquinas del frente la luna es siempre fija.
+- **Estructura de aluminio**: marco en todo el vano, travesaño a 0.95 m y un parante cada dos lunas (unos
+  1.20 m). En la parte baja no puede haber parante en cada luna: la corrediza pasa sobre su fija vecina.
+  Las secciones, el vidrio y las fijaciones los define el vidriero para el viento.
+- **Parte baja a 0.95 m en todos los vanos** (propuesta: el bosquejo no daba esta altura). Las lunas de
+  arriba miden de 0.32 a 0.86 m, según la pendiente del techo.
+- La salida de tubo del vano E2 va por una luna fija.
 - Todas las lunas llevan film antirruptura.
 
 Pendiente de medir o recibir:
 
-- **Alturas del lado Oeste**: se tomaron las del lado Este y van con asterisco. Medirlas antes de cortar.
+- **Alturas del lado Oeste**: se tomaron las del lado Este y van con asterisco. Medirlas antes de fabricar.
 - **Detalle gota de agua**: el de L-01 es uno típico; falta el croquis del propietario (llegó repetido el del
   diseño de las lunas). Su espesor resta altura libre.
 - Posición y diámetro del tubo del vano E2.
