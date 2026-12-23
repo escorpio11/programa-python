@@ -36,6 +36,19 @@ tanque elevado y los dos tragaluces (no se cubren).
 - Inversión referencial total con IGV: **S/ 121,294** (etapa de apertura S/ 115,033; mejoras S/ 6,260).
 - Punto de equilibrio con los supuestos de partida: 32 socios (mensualidad supuesta de S/ 70).
 
+## Plano de lunas (`salida_lunas/`)
+
+`Plano_Lunas_Azotea_A3.pdf`: una hoja A3 para el vidriero, con la planta a 1/75 (anchos de vano y
+alturas libres) y cuatro detalles: diseño de las lunas (batientes arriba, corredizas abajo),
+protección gota de agua, vigueta del lado Este y viguetas del lado Norte. Se genera con
+`python3 plano_lunas.py`; las medidas están en el bloque DATOS del script.
+
+- Medidas del plano a mano del propietario (diciembre 2026).
+- **Lado Oeste sin alturas medidas**: se tomaron las del lado Este y van marcadas con asterisco.
+- **Detalle gota de agua**: es uno típico; falta el croquis del propietario (llegó repetido el del
+  diseño de las lunas).
+- Sin definir: altura de la división entre batientes y corredizas.
+
 ## Versión B — con zona de cardio (`salida_B/`)
 
 Variante que añade **2 cintas de correr (Trotadora TTX18) y 2 bicicletas (Spinning FX18)** sin
@@ -73,6 +86,10 @@ Mismos entregables que la versión A, con sufijo `_B`. Se regenera con
 
 ## Antes de ejecutar
 
+0. **Ajustar las versiones A y B a las medidas de diciembre 2026.** El lado Este mide 14.62 m, igual
+   que el plano base, y ambas versiones están dibujadas con 14.97 m: sobran 0.35 m. Además, el techo
+   baja más de lo previsto hacia el Norte: con parapeto de 1.00 m quedan unos 5 cm libres sobre el
+   crossover (2.30 m) y, en la versión B, unos 10 cm sobre las dominadas.
 1. **Medir con wincha** (lámina V-01). El baño construido mide 3.70 m interiores y el plano base
    3.35 m; el plano de techo acota luces mayores (4.73 / 4.87 / 3.52 / 1.26 m). El modelo respeta
    la medida de obra del baño y desplaza 0.35 m lo que queda a su derecha (largo 14.97 m).
