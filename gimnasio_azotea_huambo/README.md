@@ -36,18 +36,31 @@ tanque elevado y los dos tragaluces (no se cubren).
 - Inversión referencial total con IGV: **S/ 121,294** (etapa de apertura S/ 115,033; mejoras S/ 6,260).
 - Punto de equilibrio con los supuestos de partida: 32 socios (mensualidad supuesta de S/ 70).
 
-## Plano de lunas (`salida_lunas/`)
+## Planos de lunas (`salida_lunas/`)
 
-`Plano_Lunas_Azotea_A3.pdf`: una hoja A3 para el vidriero, con la planta a 1/75 (anchos de vano y
-alturas libres) y cuatro detalles: diseño de las lunas (batientes arriba, corredizas abajo),
-protección gota de agua, vigueta del lado Este y viguetas del lado Norte. Se genera con
-`python3 plano_lunas.py`; las medidas están en el bloque DATOS del script.
+Dos hojas A3 para el vidriero. Las medidas del plano a mano del propietario (diciembre 2026) están en el
+bloque DATOS de `plano_lunas.py`; la segunda hoja las lee de ahí.
 
-- Medidas del plano a mano del propietario (diciembre 2026).
-- **Lado Oeste sin alturas medidas**: se tomaron las del lado Este y van marcadas con asterisco.
-- **Detalle gota de agua**: es uno típico; falta el croquis del propietario (llegó repetido el del
-  diseño de las lunas).
-- Sin definir: altura de la división entre batientes y corredizas.
+| Hoja | Archivo | Se genera con | Contenido |
+|---|---|---|---|
+| L-01 | `Plano_Lunas_Azotea_A3.pdf` | `python3 plano_lunas.py` | Planta 1/75 y cuatro detalles: diseño, gota de agua, vigueta Este, viguetas Norte |
+| L-02 | `Plano_Lunas_Medidas_por_Vano_A3.pdf` | `python3 plano_lunas_vanos.py` | Vista 1/40 de los 10 vanos con la medida de cada luna: 19 fijas, 19 corredizas, 38 batientes |
+
+Reparto de la hoja L-02 (se cambia en DATOS DEL REPARTO):
+
+- **Parte baja a 0.95 m en todos los vanos**; la batiente absorbe la pendiente del techo (de 0.32 a 0.86 m).
+  El bosquejo no daba esta altura: es una propuesta.
+- Cuatro hojas por vano (fija, corrediza, corrediza, fija), como en el bosquejo. Dos en los vanos de 1.00 y
+  1.35 m, con la corrediza junto a la columna; ocho en el frente de 6.49 m.
+- La salida de tubo del vano E2 va por la hoja fija.
+- Todas las lunas llevan film antirruptura.
+
+Pendiente de medir o recibir:
+
+- **Alturas del lado Oeste**: se tomaron las del lado Este y van con asterisco. Medirlas antes de cortar.
+- **Detalle gota de agua**: el de L-01 es uno típico; falta el croquis del propietario (llegó repetido el del
+  diseño de las lunas). Su espesor resta altura libre.
+- Posición y diámetro del tubo del vano E2.
 
 ## Versión B — con zona de cardio (`salida_B/`)
 
