@@ -38,16 +38,20 @@ tanque elevado y los dos tragaluces (no se cubren).
 
 ## Planos de lunas (`salida_lunas/`)
 
-Tres hojas A3 para el vidriero y una memoria de cálculo A4 para el ingeniero, versión 3. Las medidas del
-plano a mano del propietario (diciembre 2026) están en el bloque DATOS de `plano_lunas.py`; el resto las
-lee de ahí.
+Tres hojas A3 y una A4 con fotos para el vidriero, y una memoria de cálculo A4 para el ingeniero, versión 3.
+Las medidas del plano a mano del propietario (diciembre 2026) están en el bloque DATOS de `plano_lunas.py`;
+el resto las lee de ahí.
 
 | Hoja | Archivo | Se genera con | Contenido |
 |---|---|---|---|
 | L-01 | `Plano_Lunas_Azotea_A3.pdf` | `python3 plano_lunas.py` | Planta 1/75 y cuatro detalles: diseño, gota de agua, vigueta Este, viguetas Norte |
 | L-02 | `Plano_Lunas_Medidas_por_Vano_A3.pdf` | `python3 plano_lunas_vanos.py` | Vista 1/50 de los 10 vanos con la medida de cada luna, módulo típico de la estructura y cuadro: 118 lunas (62 fijas, 28 corredizas, 28 batientes) |
 | L-03 | `Plano_Lunas_Perfiles_A3.pdf` | `python3 plano_lunas_perfiles.py` | Corte 1/10, perfiles y vidrio, fijaciones, batiente de 0.60 × 0.86 m y tablas de verificación |
+| L-04 | `Fotos_Lunas_Referencia_A4.pdf` (no está en el repositorio) | `python3 plano_lunas_fotos.py` | Hoja A4 con las cuatro fotos, el contorno y el código de cada vano, y el lugar de cada toma |
 | A4 | `Memoria_Calculo_Lunas_A4.pdf` | `python3 memoria_lunas.py` | Cargas, vidrio, 21 parantes, fijaciones, parapeto, techo, batiente, especificaciones y firma |
+
+Las fotos de la casa y la hoja L-04 no se suben porque el repositorio es público. Para regenerarla, poner
+`este.jpg`, `oeste.jpg`, `norte.jpg` y `sur.jpg` (1280 × 960) en `fotos_lunas/`.
 
 ### Verificación con la norma peruana (`verificacion_lunas.py`)
 
@@ -84,7 +88,10 @@ Pendiente de medir o recibir:
 - **Alturas del lado Oeste**: se tomaron las del lado Este y van con asterisco. Medirlas antes de fabricar.
 - **Detalle gota de agua**: el de L-01 es uno típico; falta el croquis del propietario (llegó repetido el del
   diseño de las lunas). Su espesor resta altura libre.
-- Posición y diámetro del tubo del vano E2.
+- **Tubo del vano E2**: según las fotos mide unos 12 cm de diámetro y está a 1.10 m ± 0.10 de la columna, por dentro
+  del parapeto y frente a un parante. Medirlo y prever un codo para sacarlo por la luna fija de al lado.
+- **Columnetas del parapeto**: en las fotos se ven en E2, E3 y E4, con tramos de unos 2.50 m o menos. En N1 y S1 no se ven.
+- **Calamina roja del lado Oeste**: tapa O1 a O4. Si no se retira, las batientes de ese lado no pueden abrir.
 
 ## Versión B — con zona de cardio (`salida_B/`)
 

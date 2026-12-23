@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 render3d/node_modules/
 salida/_tmp/
+# Fotos reales de la casa: no se suben porque el repositorio es público
+fotos_lunas/
+salida_lunas/Fotos_Lunas_Referencia_A4.pdf
