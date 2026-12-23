@@ -1,13 +1,15 @@
 """
 Presupuesto referencial por etapas y flujo del alquiler de la 1.ª etapa (soles, con IGV, puesto en Mendoza).
 
-Metrados desde la geometría (`diseno_er.py`) y el predimensionamiento (`estructura_er.py`); precios
-del sondeo de noviembre de 2026 usado en los anteproyectos anteriores (validar con cotizaciones).
+Metrados desde la geometría (`diseno_er.py`) y el cálculo de la estructura (`estructura_er.py`: lista de
+materiales en barras de 6 m, cimentación y costo de fabricación y montaje). Precios del sondeo de noviembre de
+2026 usado en los anteproyectos anteriores: validarlos con 3 cotizaciones de talleres metalmecánicos.
 Salida: salida/Presupuesto_y_Alquiler_Estacionamiento_Recreo.xlsx (con fórmulas).
 """
 from __future__ import annotations
 
 import os
+from collections import Counter
 from dataclasses import dataclass
 
 from shapely.ops import unary_union
@@ -17,71 +19,122 @@ import estructura_er as ee
 
 GG_UTILIDAD = 0.12
 IMPREVISTOS = 0.08
+EXPEDIENTE = {"etapa1": 12000.0, "etapa2": 18000.0}
+
+# precios unitarios de cimentación (S/ con IGV, material + mano de obra)
+PU_CIM = dict(excavacion=40.0, relleno=30.0, eliminacion=25.0, solado_m2=38.0, concreto_zap=500.0,
+              concreto_dado=540.0, encofrado=45.0, acero=6.50)
+
+
+def _lista(cat):
+    return sum(f[3] * f[5] for f in ee.LISTA if f[0] in cat)
 
 
 def metrados():
-    pav = de.INTERIOR.difference(unary_union([de.LENA, de.GARAJE])).area
+    pav = de.INTERIOR.difference(unary_union([de.LENA, de.GARAJE, de.ISLA])).area
     cols = de.columnas()
-    n_per = sum(1 for c in cols if c[2] in ("muro", "garaje"))
-    n_isla = sum(1 for c in cols if c[2] == "isla") + len(de.columnas_isla_interiores())
-    vol_zap = n_per * ee.ZAP["perimetro"] ** 2 * 0.5 + n_isla * ee.ZAP["isla"] ** 2 * 0.6 + \
-        (n_per + n_isla) * 0.4 * 0.4 * 1.0
-    kg = {f[0]: f[3] for f in ee.METRADO}
-    kg_isla = sum(v for k, v in kg.items() if "isla" in k.lower())
-    kg_naves = ee.ACERO_KG - kg_isla * 1.08
-    area_naves = de.TECHO_R1.area + de.TECHO_R2.area
-    frentes = 30.0 + 20.0 - sum(float(abs(sum((p1 - p0) ** 2) ** 0.5)) for _, p0, p1, _, _ in de.vanos(1))
-    return dict(terreno=de.LOTE.area, pav=pav, vol_zap=vol_zap, exc=vol_zap * 2.2, n_per=n_per, n_isla=n_isla,
-                kg_naves=kg_naves, kg_isla=kg_isla * 1.08, area_naves=area_naves, area_isla=de.TECHO_ISLA.area,
-                frentes=frentes, plazas=len(de.PLAZAS_1), rest1=de.RESTAURANTE.area, rest2=de.PISO2_REST.area)
+    tipos = Counter(p.tipo for p in de.PLAZAS_1)
+    C = ee.CONCRETO
+    relleno = max(0.0, C["excavacion"] - C["zapatas"] - C["solado"] - C["dados"] * 0.8)
+    frentes = 30.0 + 20.0 - sum(float(((p1 - p0) ** 2).sum() ** 0.5) for _, p0, p1, _, _ in de.vanos(1))
+    return dict(terreno=de.LOTE.area, pav=pav, jardin=de.JARDIN.area, n_col=len(cols),
+                n_isla=sum(1 for c in cols if c[2] == "isla"), plazas=len(de.PLAZAS_1), tipos=tipos,
+                motos=len(de.MOTOS_1), frentes=frentes, area_techo=de.TECHO_R1.area + de.TECHO_R2.area,
+                relleno=relleno, rest1=de.RESTAURANTE.area, rest2=de.PISO2_REST.area, techo_rest=de.TECHO_ISLA.area)
+
+
+def preparacion_isla():
+    """Sobrecosto de la 1.ª etapa por dejar la isla lista para el restaurante de 2 pisos.
+
+    Columnas CI-1 (200×200×6) en vez de CM-2 (150×150×4.5) y zapatas Z-2/Z-4 en vez de una zapata de
+    1.20 × 1.20 × 0.50 m con dado de 0.40 m, que bastaría para el techo del estacionamiento solo."""
+    n = sum(1 for _, _, t in de.columnas() if t == "isla")
+    h = de.altura_techo(de.D_COL_ISLA) - ee.ALT_DADO
+    dkg = (ee.SECS["COL_I"].kg_m - ee.CATALOGO["TC150x4.5"].kg_m) * h * n
+    acero = dkg * (ee.PRECIO["tubo_imp"] + ee.PRECIO["fab_montaje"])
+    v_real = 0.0
+    for c, _, t in de.columnas():
+        if t != "isla":
+            continue
+        z = ee.ZAP_TIPOS[ee.TIPO_ZAPATA[c]]
+        v_real += ee.huella_zapata(c).area * z["h"] + z["dado"] ** 2 * (z["Df"] - z["h"] + ee.ALT_DADO)
+    v_min = n * (1.20 * 1.20 * 0.50 + 0.40 ** 2 * (1.20 - 0.50 + ee.ALT_DADO))
+    cim = (v_real - v_min) * (PU_CIM["concreto_zap"] + 75 * PU_CIM["acero"] + 2.0 * PU_CIM["excavacion"])
+    return dict(kg=dkg, acero=acero, m3=v_real - v_min, cimentacion=cim, total=acero + cim)
 
 
 def partidas():
     m = metrados()
+    C, M = ee.CONCRETO, ee.MET
     o, q = "obra", "equipo"
     e1 = [
         ("01 OBRAS PRELIMINARES Y PAVIMENTO", [
-            ("Limpieza, trazo y nivelación", "m²", m["terreno"], 3.5, o),
-            ("Pavimento de concreto f'c 210, e = 0.15 m, con juntas (combis y camionetas)", "m²", m["pav"], 95, o),
-            ("Red pluvial: canaletas de piso, buzones y descarga a la vía", "glb", 1, 9500, o),
+            ("Limpieza, trazo y nivelación del terreno", "m²", m["terreno"], 3.5, o),
+            ("Pavimento de concreto f'c 210 kg/cm², e = 0.15 m, con juntas (pasillos y plazas)", "m²", m["pav"], 95, o),
+            ("Red pluvial de piso: canaletas con rejilla, buzón y descarga a la vía", "glb", 1, 9500, o),
         ]),
-        ("02 CIMENTACIÓN", [
-            ("Excavación y relleno de zapatas", "m³", m["exc"], 45, o),
-            ("Zapatas y pedestales de concreto armado (perímetro y la isla para 2 pisos)", "m³", m["vol_zap"], 1150, o),
+        ("02 CIMENTACIÓN DE LA ESTRUCTURA METÁLICA", [
+            ("Excavación manual de zapatas y viga VC-1 (terreno normal)", "m³", C["excavacion"],
+             PU_CIM["excavacion"], o),
+            ("Solado de concreto f'c 100 kg/cm², e = 0.10 m", "m²", C["solado"] / 0.10, PU_CIM["solado_m2"], o),
+            ("Concreto f'c 210 kg/cm² en zapatas Z-1 a Z-4 y viga de cimentación VC-1", "m³", C["zapatas"],
+             PU_CIM["concreto_zap"], o),
+            ("Concreto f'c 210 kg/cm² en dados (pedestales) hasta +0.50 m", "m³", C["dados"], PU_CIM["concreto_dado"], o),
+            ("Encofrado y desencofrado de dados y VC-1", "m²", C["encofrado"], PU_CIM["encofrado"], o),
+            ("Acero corrugado ASTM A615 Gr. 60, habilitado y colocado", "kg", C["acero_kg"], PU_CIM["acero"], o),
+            ("Relleno compactado con material propio", "m³", m["relleno"], PU_CIM["relleno"], o),
+            ("Eliminación de material excedente", "m³", C["excavacion"] - m["relleno"], PU_CIM["eliminacion"], o),
         ]),
-        ("03 ESTRUCTURA METÁLICA", [
-            ("Naves R1 y R2: tijerales, correas, vigas de borde, VT-1 y columnas (fabricado, pintado y montado)",
-             "kg", m["kg_naves"], 11.8, o),
-            ("Isla central: columnas HSS para 2 pisos y techo a dos aguas definitivo", "kg", m["kg_isla"], 12.2, o),
+        ("03 ESTRUCTURA METÁLICA (ver Lista_Materiales_Estructura_Metalica.xlsx)", [
+            ("Tubos ASTM A500, planchas A36, ángulos y varillas (suministro)", "glb", 1,
+             round(_lista(("Tubos", "Planchas", "Perfiles")), 2), o),
+            ("Pernos de anclaje F1554, pernos A325 y templadores", "glb", 1, round(_lista(("Pernos",)), 2), o),
+            ("Soldadura E7018 / E6011 y consumibles", "glb", 1, round(_lista(("Soldadura",)), 2), o),
+            ("Pintura: base epóxica (2 capas) y esmalte poliuretano (materiales)", "glb", 1,
+             round(_lista(("Pintura",)), 2), o),
+            ("Fabricación en taller, transporte y montaje (andamios y tecle)", "kg", ee.ACERO_KG,
+             ee.PRECIO["fab_montaje"], o),
+            ("Limpieza mecánica SSPC-SP3 y aplicación de pintura", "m²", M["area_pint"], ee.PRECIO["pintura_m2"], o),
         ]),
-        ("04 COBERTURAS", [
-            ("Cobertura termoacústica TR-4 con poliuretano (naves R1 y R2)", "m²", m["area_naves"], 75, o),
-            ("Cobertura termoacústica del techo alto de la isla", "m²", m["area_isla"], 75, o),
-            ("Canaletas de acero galvanizado y bajantes de PVC Ø 4\"", "ml", 75, 110, o),
+        ("04 COBERTURA Y DRENAJE DEL TECHO", [
+            ("Calamina TR-4 aluzinc prepintada 0.40 mm, traslúcidas, tornillos y tapajuntas (suministro)", "glb", 1,
+             round(_lista(("Cobertura",)), 2), o),
+            ("Instalación de la cobertura", "m²", M["area_cob"], 9.0, o),
+            ("Canaletas galvanizadas y bajantes PVC Ø 4\" (suministro e instalación)", "glb", 1,
+             round(_lista(("Drenaje",)), 2), o),
         ]),
-        ("05 CERCOS, PORTONES Y CASETAS", [
+        ("05 CERCOS, PORTONES, GARITA Y JARDÍN", [
             ("Cerco de los frentes (muro de albañilería tarrajeado y reja metálica, h = 2.40 m)", "ml", m["frentes"], 420, o),
-            ("Portones vehiculares V-1 y V-2 de 2 hojas (6.00 × 2.40 m)", "m²", 2 * 6.0 * 2.4, 600, o),
-            ("Puertas peatonales P-1 y P-2", "und", 2, 1300, o),
+            ("Portones vehiculares V-1 y V-2 de 2 hojas (6.00 × 2.40 m, V-2 con puerta peatonal)", "m²",
+             2 * 6.0 * 2.4, 600, o),
+            ("Puerta peatonal P-2", "und", 1, 1300, o),
             ("Garita de control y SS.HH. (albañilería, techo, acabados y aparatos)", "m²",
              de.GARITA.area + de.SSHH.area, 2200, o),
+            ("Jardín de la isla de recreo: tierra de chacra, césped, árboles, sardinel y senderos", "m²", m["jardin"],
+             45, o),
         ]),
         ("06 INSTALACIONES Y SEGURIDAD", [
-            ("Instalaciones eléctricas: tablero, alumbrado LED de plazas y pasillos, tomacorrientes", "m²", m["pav"], 26, o),
+            ("Instalaciones eléctricas: tablero, alumbrado LED de plazas y pasillos, tomacorrientes", "m²",
+             m["pav"], 26, o),
             ("Agua y desagüe de la garita y SS.HH.", "glb", 1, 3500, o),
             ("CCTV (6 cámaras con grabador), luces de emergencia, extintores y señalización", "glb", 1, 6500, q),
         ]),
         ("07 SEÑALIZACIÓN DEL ESTACIONAMIENTO", [
-            ("Pintura de tráfico: plazas, numeración, flechas, pasos peatonales y símbolo accesible", "glb", 1, 3800, o),
-            ("Topes de llantas prefabricados", "und", m["plazas"], 85, o),
-            ("Protectores de columnas (pintura amarilla y negra + guardacantos)", "und", m["n_per"] + m["n_isla"], 60, o),
+            ("Pintura de tráfico: plazas, numeración, flechas, pasos peatonales y símbolo accesible", "glb", 1, 3200, o),
+            ("Topes de llantas prefabricados (a 0.90 m del muro)", "und", m["plazas"], 85, o),
+            ("Protectores de dados y columnas (pintura amarilla y negra + guardacantos)", "und", m["n_col"], 60, o),
         ]),
     ]
     e2 = [
         ("08 ESTRUCTURA DEL RESTAURANTE", [
-            ("Entrepiso: vigas y viguetas W sobre las columnas existentes + losa colaborante", "m²", m["rest2"], 760, o),
-            ("Escalera metálica en U (2 tramos)", "glb", 1, 22000, o),
-            ("Ascensor de 2 paradas (cabina 1.20 × 1.40 m)", "und", 1, 60000, q),
+            ("Retiro del jardín y nivelación de la isla", "glb", 1, 1500, o),
+            ("Prolongación de las columnas CI-1 sobre el empalme empernado (+3.60 a +6.90 m)", "und", m["n_isla"],
+             1800, o),
+            ("Entrepiso: vigas y viguetas de acero sobre las columnas CI-1 + losa colaborante", "m²", m["rest2"], 760, o),
+            ("Techo propio del restaurante a dos aguas: tijerales, correas y cobertura termoacústica", "m²",
+             m["techo_rest"], 320, o),
+            ("Escalera metálica en U (2 tramos) con pasos de plancha estriada y baranda", "glb", 1, 22000, o),
+            ("Ingreso accesible del 1.er piso: rampa, pasamanos y piso podotáctil", "glb", 1, 2500, o),
         ]),
         ("09 CERRAMIENTOS Y ACABADOS", [
             ("Fachadas: mamparas de vidrio templado y muros de albañilería (2 pisos)", "m²", 2 * 46 * 3.2, 260, o),
@@ -89,7 +142,7 @@ def partidas():
             ("Porcelanato en salones, cocina y SS.HH.", "m²", m["rest1"] + m["rest2"], 150, o),
             ("Cielo raso del 1.er piso y enchapes de cocina y SS.HH.", "m²", m["rest1"] + 60, 95, o),
             ("Baranda de vidrio laminado de la terraza (2.º piso)", "ml", 22, 950, o),
-            ("Puertas interiores y de servicio", "und", 10, 700, o),
+            ("Puertas interiores y de servicio (incl. SS.HH. accesible del 1.er piso)", "und", 10, 700, o),
         ]),
         ("10 INSTALACIONES DEL RESTAURANTE", [
             ("Instalaciones eléctricas", "m²", m["rest1"] + m["rest2"], 120, o),
@@ -117,7 +170,8 @@ def partidas():
 def resumen():
     e1, e2 = partidas()
     out = {}
-    for nombre, caps, exp in (("etapa1", e1, 12000.0), ("etapa2", e2, 18000.0)):
+    for nombre, caps in (("etapa1", e1), ("etapa2", e2)):
+        exp = EXPEDIENTE[nombre]
         obra = sum(c * pu for _, it in caps for _, _, c, pu, t in it if t == "obra")
         eqp = sum(c * pu for _, it in caps for _, _, c, pu, t in it if t == "equipo")
         gg = obra * GG_UTILIDAD
@@ -125,26 +179,27 @@ def resumen():
         out[nombre] = dict(obra=obra, equipo=eqp, gg=gg, expediente=exp, imprevistos=imp,
                            total=obra + eqp + gg + exp + imp,
                            capitulos=[(c, sum(x * pu for _, _, x, pu, _ in it)) for c, it in caps])
-    # parte de la 1.ª etapa que prepara la 2.ª (isla: acero, cobertura y zapatas de 2 pisos)
-    m = metrados()
-    prep = m["kg_isla"] * 12.2 + m["area_isla"] * 75 + m["n_isla"] * ee.ZAP["isla"] ** 2 * 0.6 * 1150
-    out["preparacion_isla"] = prep * (1 + GG_UTILIDAD) * (1 + IMPREVISTOS)
+    k = (1 + GG_UTILIDAD) * (1 + IMPREVISTOS)
+    out["preparacion_isla"] = preparacion_isla()["total"] * k
+    caps1 = dict(out["etapa1"]["capitulos"])
+    est = sum(v for c, v in caps1.items() if c.startswith(("02", "03", "04")))
+    out["estructura_techo"] = est * k              # cimentación + estructura + cobertura, con GG e imprevistos
+    out["estructura_directo"] = est
     return out
 
 
-def variante_austera():
-    """1.ª etapa austera: techo de la isla bajo (sin preparar los 2 pisos) y cobertura de aluzinc."""
+def variante_sin_preparar():
+    """1.ª etapa sin preparar la isla: columnas CM-2 y zapatas pequeñas en el borde de la isla.
+
+    Ahorra hoy, pero en la 2.ª etapa el restaurante necesitaría su propia estructura (columnas y zapatas
+    nuevas dentro de la isla, separadas de las del estacionamiento): se estima 1.8 veces lo ahorrado."""
     r = resumen()
-    m = metrados()
-    ahorro_isla = 0.55 * r["preparacion_isla"]
-    ahorro_cob = (75 - 38) * (m["area_naves"] + m["area_isla"]) * (1 + GG_UTILIDAD) * (1 + IMPREVISTOS)
-    sobrecosto_e2 = 0.45 * r["preparacion_isla"]            # en la 2.ª etapa se rehace el techo de la isla
-    return dict(total=r["etapa1"]["total"] - ahorro_isla - ahorro_cob, ahorro_isla=ahorro_isla,
-                ahorro_cob=ahorro_cob, sobrecosto_e2=sobrecosto_e2)
+    ahorro = r["preparacion_isla"]
+    return dict(total=r["etapa1"]["total"] - ahorro, ahorro=ahorro, sobrecosto_e2=1.8 * ahorro)
 
 
 # --------------------------------------------------------------------------
-# Alquiler de la 1.ª etapa
+# Alquiler de la 1.ª etapa (13 plazas: 4 combis, 8 pick-ups, 1 accesible; 8 motos)
 # --------------------------------------------------------------------------
 @dataclass
 class Escenario:
@@ -160,14 +215,15 @@ class Escenario:
 
 
 ESCENARIOS = [
-    Escenario("Pesimista", 3, 150.0, 9, 110.0, 6, 4.0, 4, 35.0),
-    Escenario("Base", 4, 180.0, 11, 130.0, 10, 5.0, 6, 40.0),
-    Escenario("Optimista", 4, 200.0, 14, 150.0, 8, 6.0, 6, 45.0),
+    Escenario("Pesimista", 3, 150.0, 6, 110.0, 3, 4.0, 4, 35.0),
+    Escenario("Base", 4, 180.0, 7, 130.0, 5, 5.0, 6, 40.0),
+    Escenario("Optimista", 4, 200.0, 8, 150.0, 4, 6.0, 8, 45.0),
 ]
 PERSONAL_ANUAL = 1130.0 * (1.09 + 1 / 24) * 12       # un guardián-cobrador (RMV, verificar la vigente)
 OPEX_FIJO = {"Energía (alumbrado LED nocturno)": 2400.0, "Agua y desagüe": 420.0, "Predial y arbitrios": 1200.0,
-             "Seguro multirriesgo y RC": 2200.0, "Tributos (Nuevo RUS)": 600.0, "CCTV, internet y útiles": 1500.0}
-MANT = 0.008             # mantenimiento anual (% de la inversión de la 1.ª etapa)
+             "Seguro multirriesgo y RC": 2200.0, "Tributos (Nuevo RUS)": 600.0, "CCTV, internet y útiles": 1500.0,
+             "Jardín de la isla (riego y poda)": 600.0}
+MANT = 0.008             # mantenimiento anual (% de la inversión de la 1.ª etapa): repintado, tornillos, canaletas
 RAMPA = [0.65, 0.90]
 TASA = 0.10
 HORIZONTE = 15
@@ -209,6 +265,7 @@ def exportar_xlsx(ruta):
 
     e1, e2 = partidas()
     r = resumen()
+    m = metrados()
     wb = Workbook()
     fino = Side(style="thin", color="999999")
     borde = Border(left=fino, right=fino, top=fino, bottom=fino)
@@ -217,7 +274,7 @@ def exportar_xlsx(ruta):
 
     def hoja(ws, titulo, caps, exp):
         ws.append([titulo]); ws["A1"].font = Font(bold=True, size=13)
-        ws.append(["Precios referenciales con IGV puestos en Mendoza (Amazonas); metrados del anteproyecto."])
+        ws.append(["Precios referenciales con IGV puestos en Mendoza (Amazonas, Perú); metrados del anteproyecto."])
         ws.append([])
         ws.append(["Ítem", "Descripción", "Und.", "Metrado", "P.U. (S/)", "Parcial (S/)", "Tipo"])
         for c in ws[4]:
@@ -256,27 +313,30 @@ def exportar_xlsx(ruta):
         a = tot("Costo directo de obra", "=" + "+".join(f"F{x}" for x in f_obra))
         b = tot("Equipos y compras directas", "=" + ("+".join(f"F{x}" for x in f_eq) if f_eq else "0"))
         c_ = tot(f"Gastos generales y utilidad ({GG_UTILIDAD:.0%} de la obra)", f"=F{a}*{GG_UTILIDAD}")
-        d_ = tot("Expediente técnico, licencia y trámites", f"={exp}")
+        d_ = tot("Expediente técnico (arquitectura y estructuras firmadas por CIP), licencia y trámites", f"={exp}")
         e_ = tot(f"Imprevistos ({IMPREVISTOS:.0%})", f"=(F{a}+F{b}+F{c_}+F{d_})*{IMPREVISTOS}")
         t_ = tot("TOTAL REFERENCIAL (S/ con IGV)", f"=F{a}+F{b}+F{c_}+F{d_}+F{e_}", True)
         for rr in range(4, fila):
             for col in range(1, 8):
                 ws.cell(row=rr, column=col).border = borde
                 ws.cell(row=rr, column=col).alignment = Alignment(vertical="center", wrap_text=col == 2)
-        for i, w in enumerate([8, 80, 7, 11, 12, 15, 15], start=1):
+        for i, w in enumerate([8, 84, 7, 11, 12, 15, 15], start=1):
             ws.column_dimensions[get_column_letter(i)].width = w
         ws.freeze_panes = "A5"
         return t_
 
     ws1 = wb.active
     ws1.title = "Etapa 1"
-    t1 = hoja(ws1, "1.ª ETAPA - ESTACIONAMIENTO 100 % TECHADO (ISLA PREPARADA PARA EL RESTAURANTE)", e1, 12000)
+    t1 = hoja(ws1, f"1.ª ETAPA - ESTACIONAMIENTO 100 % TECHADO ({m['plazas']} PLAZAS + {m['motos']} MOTOS) E ISLA "
+                   f"DE RECREO (JARDÍN)", e1, EXPEDIENTE["etapa1"])
     ws2 = wb.create_sheet("Etapa 2")
-    t2 = hoja(ws2, "2.ª ETAPA - RESTAURANTE RECREO DE 2 PISOS SOBRE LA ISLA", e2, 18000)
+    t2 = hoja(ws2, "2.ª ETAPA - RESTAURANTE RECREO DE 2 PISOS SOBRE LA ISLA (SIN ASCENSOR)", e2, EXPEDIENTE["etapa2"])
 
     # --- alquiler (fórmulas vivas)
     wa = wb.create_sheet("Alquiler etapa 1")
-    wa.append(["ALQUILER DE LA 1.ª ETAPA - supuestos editables (celdas amarillas)"])
+    wa.append([f"ALQUILER DE LA 1.ª ETAPA - {m['plazas']} plazas ({m['tipos']['combi']} combis, "
+               f"{m['tipos']['pickup']} pick-ups, {m['tipos']['accesible']} accesible) y {m['motos']} motos - "
+               f"supuestos editables (celdas amarillas)"])
     wa["A1"].font = Font(bold=True, size=13)
     amarillo = PatternFill("solid", fgColor="FFF2CC")
     wa.append([])
@@ -295,7 +355,7 @@ def exportar_xlsx(ruta):
     wa.append(["Ingreso mensual pleno (S/)"] + [f"={c}4*{c}5+{c}6*{c}7+{c}8*{c}9*30+{c}10*{c}11" for c in "BCD"])
     wa.append(["Inversión 1.ª etapa (S/)"] + [f"='Etapa 1'!F{t1}"] * 3)
     opex_fijo = PERSONAL_ANUAL + sum(OPEX_FIJO.values())
-    wa.append(["Gastos anuales: guardián, energía, seguro, predial, tributos (S/)"] + [round(opex_fijo, 0)] * 3)
+    wa.append(["Gastos anuales: guardián, energía, seguro, predial, tributos, jardín (S/)"] + [round(opex_fijo, 0)] * 3)
     for col in range(2, 5):
         wa.cell(row=wa.max_row, column=col).fill = amarillo
     wa.append([f"Mantenimiento anual ({MANT:.1%} de la inversión)"] + [f"={c}{f_ing + 1}*{MANT}" for c in "BCD"])
@@ -312,7 +372,7 @@ def exportar_xlsx(ruta):
     for row in wa.iter_rows(min_row=4, max_row=wa.max_row):
         for c in row[1:]:
             c.number_format = '#,##0'
-    wa.column_dimensions["A"].width = 58
+    wa.column_dimensions["A"].width = 62
     for col in "BCDE":
         wa.column_dimensions[col].width = 16
 
@@ -324,20 +384,32 @@ def exportar_xlsx(ruta):
     ws.append(["Concepto", "S/"])
     for c in ws[4]:
         c.font, c.fill = neg, gris
-    ws.append(["Inversión 1.ª etapa (estacionamiento techado)", f"='Etapa 1'!F{t1}"])
-    ws.append(["   de la cual, preparación de la isla para el restaurante", round(r["preparacion_isla"], 0)])
-    ws.append(["Inversión 2.ª etapa (restaurante recreo)", f"='Etapa 2'!F{t2}"])
-    ws.append(["TOTAL DEL PROYECTO", "=B5+B7"])
+    ws.append(["Inversión 1.ª etapa (estacionamiento techado + jardín)", f"='Etapa 1'!F{t1}"])
+    ws.append(["   de la cual, cimentación + estructura metálica + cobertura (con GG e imprevistos)",
+               round(r["estructura_techo"], 0)])
+    ws.append(["   de la cual, preparación de la isla para el restaurante (columnas CI-1 y zapatas Z-2/Z-4)",
+               round(r["preparacion_isla"], 0)])
+    ws.append(["Inversión 2.ª etapa (restaurante recreo, sin ascensor)", f"='Etapa 2'!F{t2}"])
+    ws.append(["TOTAL DEL PROYECTO", "=B5+B8"])
     for row in ws.iter_rows(min_row=5, max_row=ws.max_row):
         row[1].number_format = '#,##0'
-    ws.column_dimensions["A"].width = 60
+    ws.append([])
+    ws.append(["Acero estructural (kg)", round(ee.ACERO_KG, 0)])
+    ws.append(["Techo de las naves R1 y R2 (m² en planta)", round(m["area_techo"], 1)])
+    ws.append(["Costo de cimentación + estructura + cobertura por m² de techo (S/ / m², directo)",
+               round(r["estructura_directo"] / m["area_techo"], 0)])
+    ws.column_dimensions["A"].width = 88
     ws.column_dimensions["B"].width = 18
     sup = wb.create_sheet("Supuestos")
     for t in ["Precios referenciales con IGV y flete a Mendoza (sondeo de noviembre de 2026); validar con 3 cotizaciones.",
-              "Acero: metrado del predimensionamiento (estructura_er.py); capacidad portante supuesta 1.0 kg/cm².",
+              "Estructura: cálculo de estructura_er.py (E.020, E.030, E.090 LRFD); capacidad portante supuesta 1.0 kg/cm².",
+              "Tubos 150×150 y 200×200 mm: se compran en Lima (importados) y se trasladan a Mendoza.",
               "Alquiler: tarifas y ocupación supuestas para Mendoza; ajustarlas con un sondeo de cocheras locales.",
               "No incluye terreno, conexiones domiciliarias, capital de trabajo ni el menaje del restaurante.",
-              "El almacén de leña y el garaje existentes se conservan sin intervención."]:
+              "El almacén de leña y el garaje existentes se conservan sin intervención.",
+              "La isla central no tiene estacionamiento: es jardín en la 1.ª etapa y restaurante en la 2.ª.",
+              "El restaurante no tiene ascensor: el 1.er piso concentra el ingreso accesible, el SS.HH. accesible y "
+              "todo el servicio; el 2.º piso (terraza) se sube por escalera. Confirmar con la municipalidad (A.120)."]:
         sup.append([t])
     sup.column_dimensions["A"].width = 120
     os.makedirs(os.path.dirname(ruta), exist_ok=True)
@@ -351,14 +423,14 @@ if __name__ == "__main__":
         d = r[k]
         print(k, f"TOTAL {d['total']:,.0f}  (obra {d['obra']:,.0f}, equipos {d['equipo']:,.0f})")
         for c, val in d["capitulos"]:
-            print(f"   {c:58s} {val:12,.0f}")
-    print("preparación de la isla", f"{r['preparacion_isla']:,.0f}")
-    va = variante_austera()
-    print("variante austera", {k: round(v) for k, v in va.items()})
-    for inv, nom in ((r["etapa1"]["total"], "completa"), (va["total"], "austera")):
-        for cp in (True, False):
-            for e in ESCENARIOS:
-                i = indicadores(e, inv, cp)
-                print(nom, "con guardián" if cp else "sin guardián", e.nombre,
-                      {k: (round(v, 3) if isinstance(v, float) else v) for k, v in i.items()})
+            print(f"   {c:70s} {val:12,.0f}")
+    print("estructura+cimentación+cobertura", f"{r['estructura_techo']:,.0f}", "directo", f"{r['estructura_directo']:,.0f}")
+    print("preparación de la isla", f"{r['preparacion_isla']:,.0f}", preparacion_isla())
+    va = variante_sin_preparar()
+    print("variante sin preparar", {k: round(v) for k, v in va.items()})
+    for cp in (True, False):
+        for e in ESCENARIOS:
+            i = indicadores(e, r["etapa1"]["total"], cp)
+            print("con guardián" if cp else "sin guardián", e.nombre,
+                  {k: (round(v, 3) if isinstance(v, float) else v) for k, v in i.items()})
     print(exportar_xlsx(os.path.join(de.AQUI, "salida", "Presupuesto_y_Alquiler_Estacionamiento_Recreo.xlsx")))

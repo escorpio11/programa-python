@@ -8,6 +8,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 
 import ezdxf  # noqa: E402
+import numpy as np  # noqa: E402
 from ezdxf.enums import TextEntityAlignment  # noqa: E402
 from shapely.geometry import Point  # noqa: E402
 
@@ -16,7 +17,8 @@ import estructura_er as ee  # noqa: E402
 
 CAPAS = {"A-LIMITE": 7, "A-CERCO": 8, "A-VANOS": 3, "A-EXISTENTE": 9, "A-PASILLO": 8, "A-PLAZAS-E1": 5,
          "A-PLAZAS-E2": 4, "A-MOTOS": 30, "A-ISLA": 1, "A-RESTAURANTE-E2": 6, "A-TEXTOS": 7, "T-TECHOS": 5,
-         "E-COLUMNAS": 1, "E-ZAPATAS": 8, "E-VT1": 6}
+         "E-COLUMNAS": 1, "E-ZAPATAS": 8, "E-VIGAS": 6, "E-PORTICOS": 5, "E-CORREAS": 9, "E-ARRIOSTRES": 6,
+         "A-JARDIN-E1": 3}
 
 
 def _pl(msp, geom, capa):
@@ -56,17 +58,34 @@ def exportar(ruta):
         _pl(msp, pol, "A-RESTAURANTE-E2")
         if n:
             _tx(msp, pol.representative_point().coords[0], n.replace("\n", " "), 0.3, "A-RESTAURANTE-E2")
+    _pl(msp, de.JARDIN, "A-JARDIN-E1")
+    _tx(msp, de.JARDIN.representative_point().coords[0], "ISLA DE RECREO - JARDIN (E1) / RESTAURANTE (E2)", 0.35,
+        "A-JARDIN-E1")
+    for pol, t in ((de.GARITA, "GARITA"), (de.SSHH, "SS.HH.")):
+        _pl(msp, pol, "A-ISLA")
+        _tx(msp, pol.centroid.coords[0], t, 0.25, "A-ISLA")
     for t in (de.TECHO_R1, de.TECHO_R2, de.TECHO_ISLA):
         _pl(msp, t, "T-TECHOS")
-    msp.add_line(tuple(map(float, de.ESQ_ISLA)), tuple(map(float, de.COL_GARAJE)), dxfattribs={"layer": "E-VT1"})
+    for p in de.PORTICOS:
+        msp.add_line(tuple(map(float, p.p0)), tuple(map(float, p.p1)), dxfattribs={"layer": "E-PORTICOS"})
+        _tx(msp, p.p0 + (p.p1 - p.p0) * 0.5, f"{p.nombre} {p.tipo}", 0.3, "E-PORTICOS")
+    for nv, l in de.correas():
+        msp.add_lwpolyline([tuple(map(float, c)) for c in l.coords], dxfattribs={"layer": "E-CORREAS"})
+    for nom, (a, b) in de.VIGAS.items():
+        pa, pb = [de.col(x) if isinstance(x, str) else np.asarray(x, float) for x in (a, b)]
+        msp.add_line(tuple(map(float, pa)), tuple(map(float, pb)), dxfattribs={"layer": "E-VIGAS"})
+        _tx(msp, (pa + pb) / 2, nom, 0.35, "E-VIGAS")
+    for linea in de.AMARRES:
+        msp.add_lwpolyline([tuple(map(float, de.col(n))) for n in linea], dxfattribs={"layer": "E-VIGAS"})
+    for c0, c1 in de.ARRIOSTRES_V:
+        msp.add_line(tuple(map(float, de.col(c0))), tuple(map(float, de.col(c1))), dxfattribs={"layer": "E-ARRIOSTRES"})
+    for pa, pb in de.ARRIOSTRES_T:
+        for q0, q1 in ee.diagonales_techo(pa, pb):
+            msp.add_line(tuple(map(float, q0)), tuple(map(float, q1)), dxfattribs={"layer": "E-ARRIOSTRES"})
     for nom, c, tipo in de.columnas():
-        _pl(msp, Point(c).buffer(de.COL_LADO / 2, cap_style=3), "E-COLUMNAS")
-        L = ee.ZAP["isla"] if tipo == "isla" else ee.ZAP["perimetro"]
-        _pl(msp, Point(c).buffer(L / 2, cap_style=3), "E-ZAPATAS")
-        _tx(msp, (c[0], c[1] + L / 2 + 0.3), nom, 0.25, "E-COLUMNAS")
-    for c in de.columnas_isla_interiores():
-        _pl(msp, Point(c).buffer(de.COL_LADO / 2, cap_style=3), "E-COLUMNAS")
-        _pl(msp, Point(c).buffer(ee.ZAP["isla"] / 2, cap_style=3), "E-ZAPATAS")
+        _pl(msp, de.cuadrado(nom, ee.SECS[nom].b / 1000), "E-COLUMNAS")
+        _pl(msp, ee.huella_zapata(nom), "E-ZAPATAS")
+        _tx(msp, (c[0], c[1] + 0.55), f"{nom} {ee.COL_TIPO[nom]} {ee.TIPO_ZAPATA[nom]}", 0.22, "E-COLUMNAS")
     os.makedirs(os.path.dirname(ruta), exist_ok=True)
     doc.saveas(ruta)
     return ruta

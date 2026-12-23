@@ -82,7 +82,7 @@ class Seccion:
     @property
     def txt(self):
         forma = "cuadrado" if self.b == self.h else "rectangular"
-        pul = f'{PULG.get(int(self.b), "")}×{PULG.get(int(self.h), "")}' if self.b != self.h else \
+        pul = f'{PULG.get(int(self.h), "")}×{PULG.get(int(self.b), "")}' if self.b != self.h else \
             f'{PULG.get(int(self.b), "")}×{PULG.get(int(self.b), "")}'
         return f"Tubo {forma} {int(self.h)}×{int(self.b)}×{self.t:.1f} mm ({pul})" if self.b != self.h else \
             f"Tubo {forma} {int(self.b)}×{int(self.b)}×{self.t:.1f} mm ({pul})"
@@ -870,6 +870,43 @@ def zapatas():
 ZAPATAS = zapatas()
 
 
+KG_VAR = {'3/8"': 0.560, '1/2"': 0.994, '5/8"': 1.552, '3/4"': 2.235}     # kg/m de acero corrugado A615
+_ACERO_ZAP = {"Z-1": ('1/2"', 0.20), "Z-2": ('5/8"', 0.15), "Z-3": ('1/2"', 0.175), "Z-4": ('5/8"', 0.15)}
+_ACERO_DADO = {"Z-1": [('5/8"', 4), ('1/2"', 4)], "Z-2": [('3/4"', 8)], "Z-3": [('5/8"', 8)], "Z-4": [('3/4"', 8)]}
+REC_ZAP, GANCHO = 0.075, 0.20
+
+
+def armadura_cimentacion():
+    """Despiece de acero corrugado por diámetro (m) de zapatas, dados y VC-1."""
+    ml = {k: 0.0 for k in KG_VAR}
+    piezas = []
+    for n, _, _ in de.columnas():
+        tp = TIPO_ZAPATA[n]
+        z = ZAP_TIPOS[tp]
+        B, L = z["B"], z["L"]
+        d, sep = _ACERO_ZAP[tp]
+        n1 = int((B - 2 * REC_ZAP) / sep) + 1
+        n2 = int((L - 2 * REC_ZAP) / sep) + 1
+        l1 = L - 2 * REC_ZAP + 2 * GANCHO
+        l2 = B - 2 * REC_ZAP + 2 * GANCHO
+        ml[d] += n1 * l1 + n2 * l2
+        hd = z["Df"] - z["h"] + ALT_DADO
+        for dd, k in _ACERO_DADO[tp]:
+            ml[dd] += k * (hd + z["h"] - REC_ZAP - 0.05 + 0.30)
+        ne = int(hd / 0.15) + 3
+        ml['3/8"'] += ne * (4 * (z["dado"] - 0.08) + 0.25)
+        piezas.append((n, tp, d, n1, l1, n2, l2))
+    for a_, b_ in viga_cimentacion():
+        Lv = float(np.linalg.norm(b_ - a_)) - 1.5
+        ml['3/4"'] += 6 * (Lv + 2 * 0.60)
+        ml['3/8"'] += (int(Lv / 0.20) + 1) * (2 * (0.22 + 0.52) + 0.25)
+    kg = {k: v * KG_VAR[k] for k, v in ml.items()}
+    return dict(ml=ml, kg=kg, total=sum(kg.values()), piezas=piezas)
+
+
+ARMADURA = armadura_cimentacion()
+
+
 def concreto():
     """Metrado de cimentación (m³, kg de acero, m² de encofrado)."""
     v_zap = v_dado = v_sol = enc = 0.0
@@ -891,6 +928,7 @@ def concreto():
         kg += 0.30 * 0.60 * Lv * 130
         enc += 2 * 0.60 * Lv
         exc += 0.90 * 1.10 * Lv
+    kg = ARMADURA["total"] * 1.05                           # despiece + 5 % de traslapes y desperdicio
     return dict(zapatas=v_zap, dados=v_dado, solado=v_sol, encofrado=enc, acero_kg=kg, excavacion=exc)
 
 
