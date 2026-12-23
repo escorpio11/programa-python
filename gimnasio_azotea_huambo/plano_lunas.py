@@ -161,6 +161,27 @@ class Hoja:
             c.drawString(ini * MM, (alto / 2 - i * t * inter - t * 0.358) * MM, q)
         c.restoreState()
 
+    def partir(self, txt, ancho, t, negrita=False):
+        """Reparte un párrafo en líneas que caben en el ancho dado."""
+        lineas, act = [], ""
+        for pal in txt.split():
+            if act and self.ancho(act + " " + pal, t, negrita) > ancho:
+                lineas.append(act)
+                act = pal
+            else:
+                act = (act + " " + pal).strip()
+        return lineas + [act]
+
+    def lista(self, x, y, ancho, items, t=3.1, inter=1.27, sep=1.7):
+        """Lista numerada con y como borde superior; devuelve el borde inferior."""
+        for i, txt in enumerate(items, 1):
+            lineas = self.partir(txt, ancho - 5, t)
+            alto = len(lineas) * t * inter
+            self.texto("%d." % i, x, y + t * inter / 2, t=t, al="i", negrita=True)
+            self.texto("\n".join(lineas), x + 5, y + alto / 2, t=t, al="i", inter=inter)
+            y += alto + sep
+        return y - sep
+
     def texto_mixto(self, partes, x, y, t=3.3, color=NEGRO, rot=0):
         """Una línea centrada con trozos [(texto, negrita), ...]."""
         c = self.c
@@ -616,7 +637,7 @@ def leyenda(h, x, y):
 def notas(h, x, y):
     h.texto("NOTAS", x + 4, y + 5.6, t=3.8, negrita=True, al="i")
     lista = ["Medidas en metros. Verificar en\nobra antes de fabricar.", "La zona de viguetas se recubre\nen vinílico.",
-             "La protección gota de agua va\nsobre todo parapeto con lunas.", "El vidriero define perfiles y vidrio\nsegún el viento en tercer piso."]
+             "La protección gota de agua va\nsobre todo parapeto con lunas.", "Perfiles, vidrio y fijaciones:\nver plano L-03."]
     q = y + 13.4
     for i, t in enumerate(lista, 1):
         h.texto("%d." % i, x + 4, q - 2.0, t=3.1, al="i", negrita=True)
@@ -637,7 +658,7 @@ def rotulo(h, x, y, x1, y1):
     h.linea(xm, yq, xm, y1, g=0.2)
     h.texto("Planta: 1/%d en hoja A3" % ESCALA, x + 3, yq + 5.0, t=2.9, al="i")
     h.texto("Detalles: sin escala", x + 3, yq + 10.0, t=2.9, al="i")
-    h.texto("Diciembre 2026, versión 2", x + 3, yq + 15.0, t=2.9, al="i")
+    h.texto("Diciembre 2026, versión 3", x + 3, yq + 15.0, t=2.9, al="i")
     h.texto("L-01", (xm + x1) / 2, (yq + y1) / 2, t=7.6, negrita=True)
 
 

@@ -38,15 +38,36 @@ tanque elevado y los dos tragaluces (no se cubren).
 
 ## Planos de lunas (`salida_lunas/`)
 
-Dos hojas A3 para el vidriero. Las medidas del plano a mano del propietario (diciembre 2026) están en el
-bloque DATOS de `plano_lunas.py`; la segunda hoja las lee de ahí.
+Tres hojas A3 para el vidriero y una memoria de cálculo A4 para el ingeniero, versión 3. Las medidas del
+plano a mano del propietario (diciembre 2026) están en el bloque DATOS de `plano_lunas.py`; el resto las
+lee de ahí.
 
 | Hoja | Archivo | Se genera con | Contenido |
 |---|---|---|---|
 | L-01 | `Plano_Lunas_Azotea_A3.pdf` | `python3 plano_lunas.py` | Planta 1/75 y cuatro detalles: diseño, gota de agua, vigueta Este, viguetas Norte |
 | L-02 | `Plano_Lunas_Medidas_por_Vano_A3.pdf` | `python3 plano_lunas_vanos.py` | Vista 1/50 de los 10 vanos con la medida de cada luna, módulo típico de la estructura y cuadro: 118 lunas (62 fijas, 28 corredizas, 28 batientes) |
+| L-03 | `Plano_Lunas_Perfiles_A3.pdf` | `python3 plano_lunas_perfiles.py` | Corte 1/10, perfiles y vidrio, fijaciones, batiente de 0.60 × 0.86 m y tablas de verificación |
+| A4 | `Memoria_Calculo_Lunas_A4.pdf` | `python3 memoria_lunas.py` | Cargas, vidrio, 21 parantes, fijaciones, parapeto, techo, batiente, especificaciones y firma |
 
-Reparto de las lunas, versión 2 (se cambia en DATOS DEL REPARTO de `plano_lunas_vanos.py`):
+### Verificación con la norma peruana (`verificacion_lunas.py`)
+
+Se ejecuta sola, imprime cada comprobación y termina con error si algo no cumple. L-03 y la memoria toman
+de ahí sus números.
+
+- **Viento (E.020)**: 75 km/h, 78 km/h a 12 m, C = 0.7 + 0.8 con ventanas abiertas: 46 kgf/m² (448 Pa). Se usa
+  la tabla de 450 Pa de la E.040. El sismo de la E.030 de 2026 da menos (29 kgf/m²).
+- **Estructura**: tubo de aluminio 6063-T5 de 38 × 82 × 2 mm (1½″ × 3¼″). El parante más exigido (S1) pide
+  8.6 cm⁴ y tiene 40.9; trabaja a 22 de 67 MPa. Con 100 km/h llega a 39.
+- **Vidrio**: laminado 3 + 3 mm en todas las lunas. Reemplaza al film: la E.040 (art. 3.18) no acepta láminas
+  adheridas en vidrio primario o templado.
+- **Batiente de 0.60 × 0.86 m**: factible como proyectante (gira arriba, abre hacia afuera, 30 cm como máximo).
+- **Condiciones que no se pueden comprobar desde los planos**: columnetas cada 2.50 m y solera de concreto en el
+  parapeto, un estabilizador del techo en cada horquilla, anclaje de las cerchas (cerrar la azotea aumenta el
+  empuje hacia arriba), ficha de la Serie 25 y firma de un ingeniero civil colegiado.
+
+### Reparto
+
+Se cambia en DATOS DEL REPARTO de `plano_lunas_vanos.py`:
 
 - **Lunas de unos 60 cm** (a pedido del propietario, por el viento en tercer piso): cada vano se divide en
   franjas iguales, lo más cerca posible de 0.60 m. Quedan entre 0.50 y 0.675 m a ejes de perfil.
@@ -54,11 +75,9 @@ Reparto de las lunas, versión 2 (se cambia en DATOS DEL REPARTO de `plano_lunas
   En las dos esquinas del frente la luna es siempre fija.
 - **Estructura de aluminio**: marco en todo el vano, travesaño a 0.95 m y un parante cada dos lunas (unos
   1.20 m). En la parte baja no puede haber parante en cada luna: la corrediza pasa sobre su fija vecina.
-  Las secciones, el vidrio y las fijaciones los define el vidriero para el viento.
 - **Parte baja a 0.95 m en todos los vanos** (propuesta: el bosquejo no daba esta altura). Las lunas de
   arriba miden de 0.32 a 0.86 m, según la pendiente del techo.
 - La salida de tubo del vano E2 va por una luna fija.
-- Todas las lunas llevan film antirruptura.
 
 Pendiente de medir o recibir:
 

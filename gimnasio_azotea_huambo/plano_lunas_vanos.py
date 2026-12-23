@@ -7,7 +7,7 @@ Los anchos de vano y las alturas libres se leen de plano_lunas.py (plano a mano 
 Aquí se decide el reparto: cada vano se divide en franjas iguales de unos 60 cm que se intercalan,
 una fija (F abajo y F arriba) y una que se abre (C corrediza abajo y B batiente arriba).
 Las lunas van en una estructura de aluminio con un parante cada dos franjas, para que la corrediza
-pueda pasar sobre su fija vecina.  Vistas desde adentro; los vanos se numeran girando a la derecha.
+pueda pasar sobre su fija vecina; los perfiles se verifican en verificacion_lunas.py (plano L-03).  Vistas desde adentro; los vanos se numeran girando a la derecha.
 """
 import math
 import os
@@ -25,7 +25,8 @@ EMPIEZA_ABRE = ("E2", "O4")         # vanos cuya primera franja (a la izquierda)
 ESPEJO = ("O2", "O3")               # los dos vanos intermedios del lado Oeste
 TUBO = ("E2", 1)                    # el tubo está a unos 0.90 m de la columna: cae en la segunda franja, que va fija
 ESQUINAS = {"N1": "ambas", "E1": "izq", "O4": "der"}     # esquinas del frente, donde no hay columna
-PERFIL, ESQUINERO = 0.05, 0.07      # solo para dibujar: las secciones las define el vidriero
+PERFIL, HOLGURA = 0.038, 0.015      # ancho a la vista del tubo de aluminio y holgura bajo la vigueta (plano L-03)
+MONTANTE, TRASLAPE = 0.038, 0.025   # ancho a la vista entre las dos lunas del módulo: arriba y abajo
 
 ESCALA, ESCALA_MODULO = 50, 25
 K = 1000 / ESCALA                   # mm de papel por metro
@@ -155,9 +156,9 @@ def vista(h, x0, y_par, tramos):
             xa = a + i * f["w"] * K
             xb = xa + f["w"] * K
             for abajo in (True, False):
-                fino = 0.35 if abajo else 0.6              # traslape de la corrediza / montante de arriba
-                mi = (ESQUINERO * K if esq in ("izq", "ambas") else p) if i == 0 else (p if i % 2 == 0 else fino) / 2
-                md = (ESQUINERO * K if esq in ("der", "ambas") else p) if i == v["n"] - 1 else (p if i % 2 else fino) / 2
+                fino = (TRASLAPE if abajo else MONTANTE) * K
+                mi = (2 * p if esq in ("izq", "ambas") else p) if i == 0 else (p if i % 2 == 0 else fino) / 2
+                md = (2 * p if esq in ("der", "ambas") else p) if i == v["n"] - 1 else (p if i % 2 else fino) / 2
                 y0, y1 = (y_tra + p / 2, y_par - p) if abajo else (y_tra - f["arriba"] * K + p, y_tra - p / 2)
                 h.rect(xa + mi, y0, xb - md, y1, color=None, relleno=c_abre if f["abre"] else c_fija)
                 cx, cy = (xa + mi + xb - md) / 2, (y0 + y1) / 2
@@ -352,12 +353,12 @@ def modulo(h, x, y):
     y_vig = y + 25.0
     y_tra = y_vig + 0.46 * m
     y_par = y_tra + ALTO_BAJO * m
-    p = PERFIL * m
+    p, fa, fb = PERFIL * m, MONTANTE * m / 2, TRASLAPE * m / 2
     h.rect(xa - p / 2 - 1.5, y_vig - 6.0, xb + p / 2 + 1.5, y_vig, color=None, relleno=VINILO)
     h.linea(xa - p / 2 - 1.5, y_vig, xb + p / 2 + 1.5, y_vig, color=ACERO, g=1.1)
     h.achurado([(xa - p / 2 - 1.5, y_par), (xb + p / 2 + 1.5, y_par), (xb + p / 2 + 1.5, y_par + 6.5), (xa - p / 2 - 1.5, y_par + 6.5)], sep=1.7, borde=0)
     h.linea(xa - p / 2 - 1.5, y_par, xb + p / 2 + 1.5, y_par, g=0.5)
-    y0 = y_vig + 0.55
+    y0 = y_vig + HOLGURA * m
     h.rect(xa - p / 2, y0, xb + p / 2, y_par, color=None, relleno=ALU)
 
     def luna(x0, x1, ya, yb, abre, titulo, letra, dibujo=None):
@@ -372,19 +373,20 @@ def modulo(h, x, y):
         if dibujo:
             dibujo(cx, cy + 6.4 - dy, co)
 
-    luna(xa + p / 2, xm - 0.6, y0 + p, y_tra - p / 2, False, "FIJA", "F")
-    luna(xm + 0.6, xb - p / 2, y0 + p, y_tra - p / 2, True, "BATIENTE", "B")
+    luna(xa + p / 2, xm - fa, y0 + p, y_tra - p / 2, False, "FIJA", "F")
+    luna(xm + fa, xb - p / 2, y0 + p, y_tra - p / 2, True, "BATIENTE", "B")
     giro(h, xb - 6.4, y_vig + 0.23 * m - 1.6, 1.9, AZUL)
-    luna(xa + p / 2, xm - 0.35, y_tra + p / 2, y_par - p, False, "FIJA", "F")
-    luna(xm + 0.35, xb - p / 2, y_tra + p / 2, y_par - p, True, "CORREDIZA", "C", lambda cx, cy, co: corre(h, cx, cy + 1.6, -1, 11.0, co, g=0.6, tam=3.2))
+    luna(xa + p / 2, xm - fb, y_tra + p / 2, y_par - p, False, "FIJA", "F")
+    luna(xm + fb, xb - p / 2, y_tra + p / 2, y_par - p, True, "CORREDIZA", "C", lambda cx, cy, co: corre(h, cx, cy + 1.6, -1, 11.0, co, g=0.6, tam=3.2))
     for q in (xa, xb):                                     # fijaciones arriba y abajo de cada parante
         for yq in (y0 + 1.1, y_par - 1.1):
             h.elipse(q, yq, 0.42, 0.42, color=None, relleno=BLANCO)
     # rótulos a la derecha
     xt, xf = xb + 7.0, xb + p / 2
-    for txt, yt, xp, yp, co in (("Vigueta", y_vig - 3.0, xf + 1.7, y_vig - 3.0, ACERO), ("Marco de\naluminio", y_vig + 5.0, xf - 0.4, y0 + 1.0, NEGRO),
-                                ("Travesaño\nde aluminio", y_tra - 0.4, xf - 0.4, y_tra, NEGRO),
-                                ("Parante\nde aluminio,\nuno cada\n2 lunas", y_tra + 17.0, xf - 0.4, y_tra + 17.0, NEGRO),
+    for txt, yt, xp, yp, co in (("Vigueta", y_vig - 3.0, xf + 1.7, y_vig - 3.0, ACERO), ("Cabezal", y_vig + 3.4, xf - 0.4, y0 + 0.8, NEGRO),
+                                ("Travesaño", y_tra, xf - 0.4, y_tra, NEGRO),
+                                ("Parante,\nuno cada\n2 lunas", y_tra + 11.0, xf - 0.4, y_tra + 11.0, NEGRO),
+                                ("Marco", y_par - 2.6, xf - 0.4, y_par - 0.8, NEGRO),
                                 ("Parapeto", y_par + 3.2, xf + 1.7, y_par + 3.2, NEGRO)):
         h.texto(txt, xt, yt, t=3.0, al="i", color=co, inter=1.2)
         h.flecha([(xt - 0.8, yt), (xp, yp)], color=co, g=0.2, tam=1.6)
@@ -417,34 +419,21 @@ def modulo(h, x, y):
 
 def notas(h, x, y, ancho):
     h.texto("NOTAS", x + 4, y + 6.4, t=3.8, negrita=True, al="i")
-    lista = ["Medidas en metros, a ejes de los perfiles. Medir en obra antes de fabricar, con la protección gota de agua ya colocada.",
-             "Estructura de aluminio fijada al parapeto, a las columnas y a las viguetas. El vidriero define perfiles, vidrio y fijaciones para el viento de un tercer piso.",
-             "Las dos esquinas del frente no tienen columna: llevan parante de esquina.",
-             "Las lunas de arriba son rectangulares. El marco superior absorbe la pendiente del techo, unos 2 cm por luna.",
-             "El tubo de E2 sale por una luna fija. Medir su posición antes de cortarla."]
-    t, inter = 3.1, 1.27
-    q = y + 10.6
-    for i, txt in enumerate(lista, 1):
-        lineas, act = [], ""
-        for pal in txt.split():
-            if h.ancho((act + " " + pal).strip(), t) > ancho - 12.5:
-                lineas.append(act)
-                act = pal
-            else:
-                act = (act + " " + pal).strip()
-        lineas.append(act)
-        alto = len(lineas) * t * inter
-        h.texto("%d." % i, x + 4, q + t * inter / 2, t=t, al="i", negrita=True)
-        h.texto("\n".join(lineas), x + 9, q + alto / 2, t=t, al="i", inter=inter)
-        q += alto + 1.7
-    return q
+    h.lista(x + 4, y + 10.6, ancho - 7.5, [
+        "Medidas en metros, a ejes de los perfiles. Medir en obra antes de fabricar, con la protección gota de agua ya colocada.",
+        "Estructura: tubo de aluminio de 38 × 82 × 2 mm, verificado con la norma peruana. Ver plano L-03.",
+        "Las batientes giran arriba y abren hacia afuera, 30 cm como máximo.",
+        "Las dos esquinas del frente no tienen columna: llevan dos tubos unidos en L.",
+        "Las lunas de arriba son rectangulares: un relleno bajo el cabezal absorbe la pendiente del techo.",
+        "El tubo de E2 sale por una luna fija. Medir su posición antes de cortarla."])
 
 
-def aviso_film(h, x, y, x1, y1):
+def aviso_vidrio(h, x, y, x1, y1):
     h.rect(x, y, x1, y1, color=None, relleno=ROJO)
     cx = (x + x1) / 2
-    h.texto("TODAS LAS LUNAS LLEVAN\nFILM ANTIRRUPTURA", cx, y + (y1 - y) * 0.36, t=5.2, negrita=True, color=BLANCO, inter=1.18)
-    h.texto("Si una luna se rompe, los pedazos quedan\npegados al film y no caen sobre las personas.", cx, y + (y1 - y) * 0.78, t=3.3, color=BLANCO)
+    h.texto("TODAS LAS LUNAS SON DE\nVIDRIO LAMINADO 3 + 3 mm", cx, y + (y1 - y) * 0.30, t=5.2, negrita=True, color=BLANCO, inter=1.18)
+    h.texto("Si una se rompe, los pedazos quedan pegados a\nla lámina interior y no caen sobre las personas.\nReemplaza al film: la norma E.040 no lo acepta.", cx, y + (y1 - y) * 0.75,
+            t=3.2, color=BLANCO)
 
 
 def rotulo(h, x, y, x1, y1):
@@ -454,11 +443,11 @@ def rotulo(h, x, y, x1, y1):
     h.texto("Cerramiento de la azotea, tercer piso", cx, y + 11.6, t=3.2, color=BLANCO)
     xm = x + 60.0
     h.linea(xm, y + 15.5, xm, y1, g=0.2)
-    h.texto("Jr. San Miguel, Huambo\nVistas a escala 1/%d en hoja A3\nPlanta y otros detalles: plano L-01\nDiciembre 2026" % ESCALA,
+    h.texto("Jr. San Miguel, Huambo\nVistas a escala 1/%d en hoja A3\nPlanta: L-01. Perfiles: L-03\nDiciembre 2026" % ESCALA,
             x + 4, y + 15.5 + (y1 - y - 15.5) / 2, t=3.0, al="i", inter=1.45)
     ym = (y + 15.5 + y1) / 2
     h.texto("L-02", (xm + x1) / 2, ym - 3.0, t=7.2, negrita=True)
-    h.texto("Versión 2", (xm + x1) / 2, ym + 4.4, t=3.2)
+    h.texto("Versión 3", (xm + x1) / 2, ym + 4.4, t=3.2)
 
 
 def generar():
@@ -504,7 +493,7 @@ def generar():
     leyenda(h, xc, yf2)
     modulo(h, xd, y0)
     notas(h, xd, yn, x1 - xd)
-    aviso_film(h, xd, yv, x1, yr)
+    aviso_vidrio(h, xd, yv, x1, yr)
     rotulo(h, xd, yr, x1, y1)
     for q in ((x0, yf1, xd, yf1), (x0, yf2, xd, yf2), (x0, yf3, xd, yf3), (xd, y0, xd, y1), (xc, yf1, xc, yf3), (xn, yf2, xn, yf3),
               (xd, yn, x1, yn)):
