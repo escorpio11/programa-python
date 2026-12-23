@@ -5,9 +5,9 @@ Etapa 1: playa de estacionamiento 100 % techada para alquilar (combis tipo Toyot
 camionetas pick-up tipo Toyota Hilux, autos, motos), con circulación en un solo sentido:
 ingreso por la calle lateral (V-1) y salida al Jr. Rodríguez de Mendoza (V-2).
 
-Etapa 2: la isla central, que en la etapa 1 tiene plazas bajo un techo alto definitivo, se
-convierte en el restaurante recreo de 2 pisos; las filas perimetrales siguen techadas y los
-clientes caminan del auto al restaurante sin mojarse.
+La isla central (zona de recreo) nunca tiene estacionamiento: en la etapa 1 es jardín reservado,
+con las columnas de su borde ya construidas (sostienen el techo de la playa y luego el restaurante);
+en la etapa 2 se levanta allí el restaurante recreo de 2 pisos, sin ascensor.
 
 Se conservan el almacén de leña y el garaje del propietario (estructuras existentes).
 
@@ -137,12 +137,6 @@ def colocar(fila, borde, d0, d1, s_ini, tipos, obst, etapas=(1, 2), s_max=1e9):
 _obst = unary_union([LENA.buffer(0.10), GARAJE.buffer(0.10)])
 FILA_A = colocar("A", DC, *D_EXT, 9.30, ["accesible", "pickup", "pickup", "pickup"], _obst)
 FILA_B = colocar("B", BC, *D_EXT, 3.0, ["combi"] * 4 + ["pickup"] * 5, _obst)
-U_FILA_C = 11.05
-FILA_C = colocar("C", BC, *D_INT, U_FILA_C, ["pickup"] * 4,
-                 unary_union([_obst, banda(DC, -1, D_PAS[1])]), etapas=(1,))
-_ocup_C = unary_union([p.poly for p in FILA_C]).buffer(0.05)
-FILA_D = colocar("D", DC, *D_INT, 0.40, ["pickup", "pickup"],
-                 unary_union([_obst, _ocup_C, banda(BC, -1, D_PAS[1])]), etapas=(1,))
 
 
 def numerar(filas):
@@ -153,26 +147,29 @@ def numerar(filas):
             n += 1
 
 
-PLAZAS_1 = FILA_A + FILA_B + FILA_C + FILA_D
-numerar([FILA_A, FILA_B, FILA_C, FILA_D])
-PLAZAS_2 = FILA_A + FILA_B                       # en la 2.ª etapa la isla pasa al restaurante
+# solo filas perimetrales: la isla central (recreo) queda libre de vehículos en ambas etapas
+PLAZAS_1 = FILA_A + FILA_B
+numerar([FILA_A, FILA_B])
+PLAZAS_2 = PLAZAS_1
 
 
 def plazas(etapa):
     return PLAZAS_1 if etapa == 1 else PLAZAS_2
 
 
-# motos, GLP (2.ª etapa) y servicios de la playa
+# motos (1.00 × 2.20 m aprox.), GLP (2.ª etapa) y servicios de la playa
 _s_fin_A = FILA_A[-1].s1
-MOTOS_FONDO = [DC.rect(_s_fin_A + 0.10, _s_fin_A + 1.05, 0.2, 2.4), DC.rect(_s_fin_A + 1.05, _s_fin_A + 2.0, 0.2, 2.4)]
-MOTOS_1 = [DC.rect(0.35, 1.40, 0.2, 2.45), DC.rect(1.40, 2.45, 0.2, 2.45),
-           DC.rect(0.35, 1.40, 2.55, 5.05), DC.rect(1.40, 2.45, 2.55, 5.05)] + MOTOS_FONDO
-MOTOS_2 = MOTOS_1[2:]
-GLP = DC.rect(0.35, 2.45, 0.2, 2.45)                    # caseta de GLP del restaurante (2.ª etapa)
+MOTOS_ESQ = [DC.rect(0.80, 1.70, 0.20, 2.40), DC.rect(1.70, 2.55, 0.20, 2.40)]          # esquina D
+MOTOS_LENA = [DC.rect(5.15 + 0.95 * k, 6.10 + 0.95 * k, 3.80, 6.00) for k in range(4)]  # frente a la leña
+MOTOS_FONDO = [DC.rect(_s_fin_A + 0.25, _s_fin_A + 1.20, 0.20, 2.40),
+               DC.rect(_s_fin_A + 1.20, _s_fin_A + 2.15, 0.20, 2.40)]
+MOTOS_1 = MOTOS_ESQ + MOTOS_LENA + MOTOS_FONDO
+MOTOS_2 = MOTOS_LENA + MOTOS_FONDO                      # la esquina D pasa a caseta de GLP
+GLP = DC.rect(0.80, 2.55, 0.20, 2.40)
 
-# garita de control y SS.HH. en la punta aguda de la isla, junto a la salida (1.ª etapa)
-GARITA = box(8.55, 13.45, 10.35, 15.15).intersection(ISLA.buffer(-0.05))
-SSHH = box(9.2, 15.35, 10.85, 17.45).intersection(ISLA.buffer(-0.05))
+# garita de control y SS.HH. en la punta aguda de la isla, junto a la salida (solo 1.ª etapa)
+GARITA = box(10.05, 13.85, 11.85, 15.45).intersection(ISLA.buffer(-0.05))
+SSHH = box(10.05, 15.65, 11.85, 17.15).intersection(ISLA.buffer(-0.05))
 
 # --------------------------------------------------------------------------
 # Vanos en los frentes
@@ -184,90 +181,192 @@ def punto_AB(dist_desde_B):
 V1_D = (D_PAS[0] + 0.5, D_PAS[1] - 0.5)              # ingreso vehicular en la calle lateral (6.00 m), d desde D
 _v_lo, _v_hi = D_PAS[0] + 1.0, D_PAS[1] - 0.15
 V2_B = (_v_lo / math.sin(math.radians(g.ANGULOS["B"])), _v_hi / math.sin(math.radians(g.ANGULOS["B"])))
-P1_B = (17.6, 19.0)                                   # puerta peatonal al Jr. Rodríguez de Mendoza (1.40 m), desde B
-P3_D = (D_EXT[0] + 3.0, D_EXT[0] + 4.2)               # puerta peatonal en la calle lateral (1.20 m), junto a motos
+P1_B = (17.6, 19.0)                                   # puerta del restaurante al Jr. Rodríguez de Mendoza (2.ª etapa)
+P3_D = (D_EXT[0] + 3.0, D_EXT[0] + 4.2)               # puerta peatonal en la calle lateral (1.20 m)
 
 
 def vanos(etapa=1):
     """(código, p0, p1, tipo, rótulo) en (u, v)."""
     out = [
         ("V-1", DA.punto(V1_D[0]), DA.punto(V1_D[1]), "porton2", "INGRESO VEHICULAR"),
-        ("V-2", punto_AB(V2_B[0]), punto_AB(V2_B[1]), "porton2", "SALIDA VEHICULAR"),
-        ("P-1", punto_AB(P1_B[0]), punto_AB(P1_B[1]), "puerta", "PEATONAL" if etapa == 1 else "RESTAURANTE"),
+        ("V-2", punto_AB(V2_B[0]), punto_AB(V2_B[1]), "porton2",
+         "SALIDA VEHICULAR\nY PEATONAL" if etapa == 1 else "SALIDA VEHICULAR"),
         ("P-2", DA.punto(P3_D[0]), DA.punto(P3_D[1]), "puerta", "PEATONAL"),
     ]
     if etapa == 2:
+        out.insert(2, ("P-1", punto_AB(P1_B[0]), punto_AB(P1_B[1]), "puerta", "RESTAURANTE"))
         out.append(("P-3", DA.punto(14.4), DA.punto(16.4), "porton2", "RESTAURANTE"))
     return out
 
 
 # --------------------------------------------------------------------------
-# Techos y estructura
+# Techos y estructura metálica
 # --------------------------------------------------------------------------
-TECHO_BAJO, PENDIENTE = 3.45, 0.10                 # alero de las naves perimetrales y pendiente (10 %)
-CORDON_INF = GALIBO + 0.10                         # cordón inferior de tijerales (gálibo 3.00 m + 0.10)
+TECHO_BAJO, PENDIENTE = 3.70, 0.10                 # borde bajo de las naves (junto a los muros) y pendiente
+CORDON_INF = GALIBO + 0.10                         # cordón inferior de tijerales a +3.10 (gálibo 3.00 m)
 NPT2 = 3.60                                        # 2.º piso del restaurante (etapa 2)
-ALERO_ISLA, CUMBRERA_ISLA = 6.90, 8.20             # techo de la isla (definitivo desde la etapa 1)
-
-# Tijerales a una agua sobre vigas de borde (las columnas van en las líneas divisorias de plazas):
-#  - nave R1: tijerales perpendiculares a C-D, del muro de fondo al borde de la isla (d = 13.40) y, pasada la
-#    esquina de la isla, a la viga de transferencia VT-1 (de la esquina de la isla a la esquina del garaje);
-#  - nave R2: tijerales perpendiculares a B-C, del muro colindante al borde de la isla (v = 13.40) y a VT-1.
-S_ESQ, _d_esq = a_dc(ESQ_ISLA)
-COL_GARAJE = np.array([29.30, 5.80])               # columna junto a la esquina del garaje (no estorba el portón)
-S_VT1_FIN, D_VT1_FIN = a_dc(COL_GARAJE)
-D_COL_ISLA = D_PAS[1] + 0.25                        # cara de la columna a 0.15 m del pasillo
-D_COL_MURO = MURO + 0.25
+ALERO_ISLA, CUMBRERA_ISLA = 6.90, 8.20             # techo del restaurante (etapa 2)
+D_COL_MURO = 0.40                                  # eje de columnas junto a los muros colindantes
+D_COL_ISLA = D_PAS[1] + 0.35                       # 13.50: el dado de 0.55 m queda dentro de la isla
 COL_LADO = 0.20
-S_COL_MURO_CD = [0.45, 2.50, FILA_A[0].s0, FILA_A[1].s1, FILA_A[3].s1, min(S_VT1_FIN, _s_fin_A + 2.0)]
-S_COL_ISLA_A = [0.27, FILA_D[-1].s1, 10.0, S_ESQ]
-_lineas_B = sorted({round(p.s0, 3) for p in FILA_B} | {round(p.s1, 3) for p in FILA_B})
-U_COL_MURO_BC = [_lineas_B[0], _lineas_B[2], _lineas_B[4], _lineas_B[6], _lineas_B[8], COL_GARAJE[0]]
-_lineas_C = sorted({round(p.s0, 3) for p in FILA_C} | {round(p.s1, 3) for p in FILA_C})
-U_COL_ISLA_B = [8.10, _lineas_C[1], _lineas_C[3], float(ESQ_ISLA[0])]
+DADO = {"muro": 0.40, "isla": 0.55, "garaje": 0.40}
+
+
+def altura_techo(dist_muro):
+    """Cota de la cara superior del cordón superior a una distancia del muro (eje de columnas = 0.40)."""
+    return TECHO_BAJO + PENDIENTE * (dist_muro - D_COL_MURO)
+
+
+def _cruce(d_val, v_val):
+    """Punto (u, v) con distancia d_val al lindero C-D y v = v_val."""
+    u = (np.dot(np.array([0.0, v_val]) - DC.p0, DC.n) - d_val) / -DC.n[0]
+    u = float((d_val - (v_val - DC.p0[1]) * DC.n[1]) / DC.n[0] + DC.p0[0])
+    return np.array([u, v_val])
+
+
+COL_ESQ = _cruce(D_COL_ISLA, D_COL_ISLA)            # esquina de la isla (cruce de las dos líneas de columnas)
+COL_GARAJE = np.array([29.25, 5.80])               # junto a la esquina del garaje (no estorba el portón)
+S_ESQ, _ = a_dc(COL_ESQ)
+S_VT1_FIN, D_VT1_FIN = a_dc(COL_GARAJE)
+COL_AB = np.array([3.75, 5.65])                    # junto al cerco del jirón (dado de 0.40 dentro del lote)
+
+
+def en_vt1(s=None, u=None):
+    """Punto de la viga VT-1 (de COL_ESQ a COL_GARAJE) cortado por la línea de un pórtico."""
+    a, b = COL_ESQ, COL_GARAJE
+    if s is not None:
+        sa, sb = a_dc(a)[0], a_dc(b)[0]
+        k = (s - sa) / (sb - sa)
+    else:
+        k = (u - a[0]) / (b[0] - a[0])
+    return a + (b - a) * k
+
+
+@dataclass
+class Portico:
+    nombre: str
+    nave: str            # R1 (paralela a C-D) | R2 (paralela a B-C)
+    tipo: str            # tipo de tijeral
+    p0: np.ndarray       # columna del lado del muro (o del voladizo)
+    p1: np.ndarray       # apoyo lejano (columna de la isla, VT-1 o columna)
+    col0: str
+    col1: str
+    voladizo: float = 0.0   # voladizo hacia el muro (m), sobre el almacén de leña
+
+    @property
+    def L(self):
+        return float(np.linalg.norm(self.p1 - self.p0))
+
+    def dist_muro(self, p):
+        """Distancia al lindero (C-D para R1, B-C para R2) de un punto del pórtico."""
+        return a_dc(p)[1] if self.nave == "R1" else float(p[1])
+
+
+PORTICOS = [
+    Portico("P-1", "R1", "TJ-1", SD(0.45, D_COL_MURO), SD(0.45, D_COL_ISLA), "C1", "IA1"),
+    Portico("P-2", "R1", "TJ-2", SD(4.85, 3.85), SD(4.85, D_COL_ISLA), "C2", "IA2", voladizo=3.60),
+    Portico("P-3", "R1", "TJ-1", SD(9.45, D_COL_MURO), SD(9.45, D_COL_ISLA), "C3", "IA3"),
+    Portico("P-4", "R1", "TJ-3", SD(15.80, D_COL_MURO), en_vt1(s=15.80), "C4", "VT-1"),
+    Portico("P-5", "R1", "TJ-4", SD(21.20, D_COL_MURO), en_vt1(s=21.20), "C5", "VT-1"),
+    Portico("P-6", "R2", "TJ-5", np.array([3.75, D_COL_MURO]), COL_AB.copy(), "B1", "A1"),
+    Portico("P-7", "R2", "TJ-1", np.array([9.75, D_COL_MURO]), np.array([9.75, D_COL_ISLA]), "B2", "IB2"),
+    Portico("P-8", "R2", "TJ-1", np.array([15.75, D_COL_MURO]), np.array([15.75, D_COL_ISLA]), "B3", "IB3"),
+    Portico("P-9", "R2", "TJ-1", np.array([21.15, D_COL_MURO]), np.array([21.15, D_COL_ISLA]), "B4", "IB4"),
+    Portico("P-10", "R2", "TJ-4", np.array([26.55, D_COL_MURO]), en_vt1(u=26.55), "B5", "VT-1"),
+    Portico("P-11", "R2", "TJ-5", np.array([29.25, D_COL_MURO]), COL_GARAJE.copy(), "B6", "G1"),
+]
+
+COLUMNAS = [
+    ("C1", SD(0.45, D_COL_MURO), "muro"), ("C2", SD(4.85, 3.85), "muro"), ("C3", SD(9.45, D_COL_MURO), "muro"),
+    ("C4", SD(15.80, D_COL_MURO), "muro"), ("C5", SD(21.20, D_COL_MURO), "muro"),
+    ("B1", np.array([3.75, D_COL_MURO]), "muro"), ("B2", np.array([9.75, D_COL_MURO]), "muro"),
+    ("B3", np.array([15.75, D_COL_MURO]), "muro"), ("B4", np.array([21.15, D_COL_MURO]), "muro"),
+    ("B5", np.array([26.55, D_COL_MURO]), "muro"), ("B6", np.array([29.25, D_COL_MURO]), "muro"),
+    ("A1", COL_AB.copy(), "muro"), ("G1", COL_GARAJE.copy(), "garaje"),
+    ("IA1", SD(0.45, D_COL_ISLA), "isla"), ("IA2", SD(4.85, D_COL_ISLA), "isla"), ("IA3", SD(9.45, D_COL_ISLA), "isla"),
+    ("IE", COL_ESQ.copy(), "isla"),
+    ("IB2", np.array([9.75, D_COL_ISLA]), "isla"), ("IB3", np.array([15.75, D_COL_ISLA]), "isla"),
+    ("IB4", np.array([21.15, D_COL_ISLA]), "isla"),
+]
+_COLS = {n: np.asarray(c, float) for n, c, _ in COLUMNAS}
+ANG_R1 = math.degrees(math.atan2(DC.n[1], DC.n[0])) % 90.0          # ≈ 10.3°: caras paralelas a C-D
+_NAVE_COL = {n: ("R1" if (n.startswith("C") or n.startswith("IA")) else "R2") for n, _, _ in COLUMNAS}
+
+
+def ang_col(nombre):
+    return ANG_R1 if _NAVE_COL[nombre] == "R1" else 0.0
+
+
+def cuadrado(nombre, lado):
+    """Cuadrado (columna o dado) centrado en la columna y alineado con su nave."""
+    from shapely import affinity as _af
+    c = _COLS[nombre]
+    q = box(c[0] - lado / 2, c[1] - lado / 2, c[0] + lado / 2, c[1] + lado / 2)
+    return _af.rotate(q, ang_col(nombre), origin=tuple(c))
+# vigas: VT-1 (transferencia en la esquina del giro) y VB-1 (borde sobre el portón V-2)
+VIGAS = {"VT-1": (_COLS["IE"], _COLS["G1"]), "VB-1": (_COLS["A1"], _COLS["IB2"])}
+# vigas de amarre en la cabeza de las columnas (líneas de muro y de la isla)
+AMARRES = [["C1", "C3", "C4", "C5"], ["B1", "B2", "B3", "B4", "B5", "B6"],
+           ["IA1", "IA2", "IA3", "IE", "IB4", "IB3", "IB2"]]
+# arriostres verticales en X (paños entre columnas) y de techo (paños entre pórticos)
+ARRIOSTRES_V = [("C3", "C4"), ("B2", "B3"), ("B4", "B5"), ("IA2", "IA3"), ("IB3", "IB4")]
+ARRIOSTRES_T = [("P-3", "P-4"), ("P-7", "P-8"), ("P-9", "P-10")]
+
+
+def col(nombre):
+    return _COLS[nombre]
 
 
 def columnas():
-    """Columnas: (nombre, (u, v), tipo): 'muro' (perímetro), 'isla' (borde de la isla, 2 pisos), 'garaje'."""
-    cols = []
-    for k, s_ in enumerate(S_COL_MURO_CD):
-        cols.append((f"C{k + 1}", tuple(SD(s_, D_COL_MURO)), "muro"))
-    for k, u in enumerate(U_COL_MURO_BC):
-        cols.append((f"B{k + 1}", (u, D_COL_MURO), "muro"))
-    for k, s_ in enumerate(S_COL_ISLA_A[:-1]):
-        cols.append((f"IA{k + 1}", tuple(SD(s_, D_COL_ISLA)), "isla"))
-    for k, u in enumerate(U_COL_ISLA_B[:-1]):
-        cols.append((f"IB{k + 1}", (u, D_PAS[1] + 0.25), "isla"))
-    esq = ESQ_ISLA + np.array([-0.30, 0.30])
-    cols.append(("IE", tuple(esq), "isla"))
-    cols.append(("G1", tuple(COL_GARAJE), "garaje"))
-    return cols
+    """(nombre, (u, v), tipo): 'muro' (perímetro), 'isla' (borde de la isla, listas para 2 pisos), 'garaje'."""
+    return [(n, tuple(float(x) for x in c), t) for n, c, t in COLUMNAS]
 
 
 def columnas_isla_interiores():
-    """Columnas interiores de la isla (grilla del restaurante de 2 pisos), en el fondo de las filas C y D."""
-    cols = [(u, D_INT[1] + 0.25) for u in U_COL_ISLA_B[1:3]]
-    cols += [tuple(SD(s_, D_INT[1] + 0.25)) for s_ in S_COL_ISLA_A[:2]]
-    return [c for c in cols if ISLA.buffer(-0.15).contains(Point(c))]
+    """Sin columnas dentro de la isla en la 1.ª etapa (las del restaurante se agregan en la 2.ª)."""
+    return []
 
 
-# polígonos de los techos (proyección en planta)
-_esq = tuple(ESQ_ISLA)
-TECHO_R1 = Polygon([tuple(SD(-0.5, -0.5)), tuple(SD(S_VT1_FIN + 0.3, -0.5)), tuple(COL_GARAJE), _esq,
-                    tuple(SD(-0.5, D_PAS[1] + 0.2))]).intersection(LOTE)
+def portico(nombre):
+    return next(p for p in PORTICOS if p.nombre == nombre)
+
+
+# polígonos de los techos (proyección en planta): naves R1 y R2 separadas por la viga VT-1
+_esq = tuple(COL_ESQ)
+_borde_isla = D_COL_ISLA + 0.10
+TECHO_R1 = Polygon([tuple(SD(-0.5, -0.5)), tuple(SD(23.8, -0.5)), tuple(COL_GARAJE), _esq,
+                    tuple(SD(-0.5, _borde_isla))]).intersection(LOTE)
 TECHO_R2 = Polygon([(-2, -0.5), (COL_GARAJE[0] + 0.1, -0.5), tuple(COL_GARAJE), _esq,
-                    (_esq[0] - 30, D_PAS[1] + 0.2)]).intersection(LOTE).difference(TECHO_R1)
-TECHO_ISLA = ISLA.buffer(0.60, join_style=2).intersection(LOTE.buffer(-0.05, join_style=2))
-CUBIERTO = unary_union([TECHO_R1, TECHO_R2, TECHO_ISLA, GARAJE, LENA])
+                    (_esq[0] - 30, _borde_isla)]).intersection(LOTE).difference(TECHO_R1)
+TECHO_ISLA = ISLA.buffer(0.60, join_style=2).intersection(LOTE.buffer(-0.05, join_style=2))   # 2.ª etapa
+CUBIERTO = unary_union([TECHO_R1, TECHO_R2, GARAJE, LENA])
+SEP_CORREAS = 1.09                                  # en planta (≈ un panel de tijeral)
+
+
+def correas():
+    """Ejes de correas (nave, LineString) paralelos a los muros, recortados por cada nave."""
+    out = []
+    for nave, techo, borde in (("R1", TECHO_R1, DC), ("R2", TECHO_R2, BC)):
+        d = D_COL_MURO
+        while d <= D_COL_ISLA + 0.05:
+            ln = LineString([tuple(borde.punto(-10, d)), tuple(borde.punto(borde.largo + 10, d))]).intersection(
+                techo.buffer(-0.02))
+            for g_ in getattr(ln, "geoms", [ln]):
+                if g_.length > 0.5:
+                    out.append((nave, g_))
+            d += SEP_CORREAS
+    return out
+
 
 # --------------------------------------------------------------------------
-# Restaurante recreo (2.ª etapa) sobre la isla
+# Restaurante recreo (2.ª etapa) sobre la isla - sin ascensor
 # --------------------------------------------------------------------------
 RETIRO_FRENTE = 1.00
 _retiro = unary_union([LineString([A, B]).buffer(MURO + RETIRO_FRENTE, cap_style=2),
                        LineString([D, A]).buffer(MURO + RETIRO_FRENTE, cap_style=2)])
 RESTAURANTE = ISLA.difference(_retiro).buffer(0)
 PISO2_REST = ISLA                                   # el 2.º piso llega al límite de propiedad (porche abajo)
+JARDIN = ISLA.difference(unary_union([GARITA, SSHH]).buffer(0.6))      # 1.ª etapa
 
 
 def ambientes_restaurante(piso):
@@ -284,16 +383,16 @@ def ambientes_restaurante(piso):
 
     if piso == 1:
         z("COCINA\n(HORNO A LEÑA\nY PARRILLA)", s_ini, 7.6, D_PAS[1], 17.6, "cocina")
-        z("SS.HH.", 7.6, 11.0, D_PAS[1], 17.6, "sshh")
+        z("SS.HH.\n(INCL. ACCESIBLE)", 7.6, 11.0, D_PAS[1], 17.6, "sshh")
         z("ESCALERA", s_ini, 5.6, 17.6, 20.2, "circ")
-        z("ASC.", 5.6, 7.3, 17.6, 19.4, "circ")
+        z("DEP.", 5.6, 7.6, 17.6, 19.4, "servicio")
         z("CAJA Y\nBARRA", 7.6, 11.0, 17.6, 19.6, "servicio")
         z("INGRESO\nACCESIBLE", 11.0, 14.2, D_PAS[1], 16.0, "circ")
     else:
         z("BAR", s_ini, 7.6, D_PAS[1], 16.6, "servicio")
         z("SS.HH.", 7.6, 11.0, D_PAS[1], 17.6, "sshh")
         z("ESCALERA", 1.10, 5.6, 17.6, 20.2, "circ")
-        z("ASC.", 5.6, 7.3, 17.6, 19.4, "circ")
+        z("DEP.", 5.6, 7.6, 17.6, 19.4, "servicio")
     ocupado = unary_union([pol for _, pol, _ in zonas])
     resto = base.difference(ocupado)
     partes = sorted(getattr(resto, "geoms", [resto]), key=lambda q: -q.area)
@@ -306,34 +405,55 @@ def ambientes_restaurante(piso):
 
 def verificar():
     prob = []
-    todas = PLAZAS_1 + PLAZAS_2
-    for p in todas:
+    for p in PLAZAS_1:
         if not INTERIOR.buffer(1e-6).contains(p.poly):
             prob.append(f"plaza {p.codigo}{p.fila} sale del lote")
         if p.poly.intersection(unary_union([LENA, GARAJE])).area > 1e-4:
             prob.append(f"plaza {p.codigo}{p.fila} invade leña o garaje")
-    for etapa in (1, 2):
-        pl = plazas(etapa)
-        for i, a in enumerate(pl):
-            for b in pl[i + 1:]:
-                if a.poly.intersection(b.poly).area > 1e-4:
-                    prob.append(f"plazas {a.codigo} y {b.codigo} se superponen (etapa {etapa})")
-            if a.poly.intersection(PASILLOS).area > 1e-3:
-                prob.append(f"plaza {a.codigo} invade el pasillo (etapa {etapa})")
-    todas_cols = columnas() + [("int", c, "isla") for c in columnas_isla_interiores()]
-    for nom, c, tipo in todas_cols:
-        q = Point(c).buffer(COL_LADO / 2, cap_style=3)
-        if q.intersection(PASILLOS).area > 1e-4:
-            prob.append(f"columna {nom} en el pasillo")
+        if p.poly.intersection(ISLA).area > 1e-4:
+            prob.append(f"plaza {p.codigo} dentro de la isla de recreo")
+    for i, a in enumerate(PLAZAS_1):
+        for b in PLAZAS_1[i + 1:]:
+            if a.poly.intersection(b.poly).area > 1e-4:
+                prob.append(f"plazas {a.codigo} y {b.codigo} se superponen")
+        if a.poly.intersection(PASILLOS).area > 1e-3:
+            prob.append(f"plaza {a.codigo} invade el pasillo")
+    motos = MOTOS_1
+    for m in motos:
+        if not INTERIOR.buffer(1e-6).contains(m) or m.intersection(PASILLOS).area > 1e-3:
+            prob.append("moto fuera de lugar")
+        if m.intersection(unary_union([LENA, GARAJE] + [p.poly for p in PLAZAS_1])).area > 1e-3:
+            prob.append("moto superpuesta")
+    for nom, c, tipo in columnas():
+        q = cuadrado(nom, COL_LADO)
+        dado = cuadrado(nom, DADO[tipo])
+        if dado.intersection(PASILLOS).area > 1e-4:
+            prob.append(f"columna {nom} (dado) en el pasillo")
         for p in PLAZAS_1:
-            dentro = q.intersection(p.poly).area
-            if dentro > 0.045:          # la columna puede montar sobre una línea divisoria (≤ 0.10 m por plaza)
+            if q.intersection(p.poly).area > 0.045:
                 prob.append(f"columna {nom} dentro de la plaza {p.codigo}")
-        if not LOTE.contains(Point(c)):
-            prob.append(f"columna {nom} fuera del lote")
+        for m in motos:
+            if dado.intersection(m).area > 1e-3:
+                prob.append(f"columna {nom} sobre una moto")
+        if not INTERIOR.buffer(0.02).contains(dado):
+            prob.append(f"columna {nom}: el dado sale del lote")
+        if dado.intersection(unary_union([LENA, GARAJE, GARITA, SSHH])).area > 1e-4:
+            prob.append(f"columna {nom}: el dado invade leña, garaje o garita")
+    for pt_ in PORTICOS:
+        for extremo in (pt_.p0, pt_.p1):
+            if not LOTE.contains(Point(extremo)):
+                prob.append(f"pórtico {pt_.nombre} fuera del lote")
     sin_techo = unary_union([p.poly for p in PLAZAS_1] + [PASILLOS]).difference(CUBIERTO.buffer(0.02))
     if sin_techo.area > 0.5:
         prob.append(f"{sin_techo.area:.1f} m² de plazas o pasillos sin techo")
+    luces = []
+    for nave in ("R1", "R2"):
+        ps = [p for p in PORTICOS if p.nave == nave]
+        key = (lambda p: a_dc(p.p0)[0]) if nave == "R1" else (lambda p: p.p0[0])
+        xs = sorted(key(p) for p in ps)
+        luces += [b - a for a, b in zip(xs, xs[1:])]
+    if max(luces) > 6.55:
+        prob.append(f"luz de correas {max(luces):.2f} m > 6.50 m")
     if GARITA.area < 2.5:
         prob.append("garita muy pequeña")
     return prob
@@ -346,14 +466,17 @@ def resumen(etapa):
 
 
 if __name__ == "__main__":
-    print("isla", round(ISLA.area, 1), "restaurante (huella)", round(RESTAURANTE.area, 1), "esquina", ESQ_ISLA)
+    print("isla", round(ISLA.area, 1), "restaurante (huella)", round(RESTAURANTE.area, 1), "esquina", COL_ESQ)
     for e in (1, 2):
         print("etapa", e, resumen(e))
     print("A", [(p.codigo, p.tipo, round(p.s0, 2), round(p.s1, 2)) for p in FILA_A])
     print("B", [(p.codigo, p.tipo, round(p.s0, 2), round(p.s1, 2)) for p in FILA_B])
-    print("C", [(p.codigo, p.tipo, round(p.s0, 2), round(p.s1, 2)) for p in FILA_C])
-    print("D", [(p.codigo, p.tipo, round(p.s0, 2), round(p.s1, 2)) for p in FILA_D])
     print("cols", [(n, tuple(round(x, 2) for x in c)) for n, c, t in columnas()])
-    print("cols isla int", [tuple(round(x, 2) for x in c) for c in columnas_isla_interiores()])
-    print("V2 desde B", [round(x, 2) for x in V2_B])
+    for p in PORTICOS:
+        print(p.nombre, p.tipo, p.col0, p.col1, "L =", round(p.L, 2), "voladizo", p.voladizo,
+              "h1 =", round(altura_techo(p.dist_muro(p.p1)), 2))
+    print("VT-1", round(float(np.linalg.norm(VIGAS['VT-1'][1] - VIGAS['VT-1'][0])), 2),
+          "VB-1", round(float(np.linalg.norm(VIGAS['VB-1'][1] - VIGAS['VB-1'][0])), 2))
+    print("techos", round(TECHO_R1.area, 1), round(TECHO_R2.area, 1), "correas ml",
+          round(sum(l.length for _, l in correas()), 1))
     print("problemas:", verificar() or "ninguno")
