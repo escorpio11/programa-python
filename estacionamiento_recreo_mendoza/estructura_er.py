@@ -745,47 +745,177 @@ def placa_base(g):
 PLACAS = {g: placa_base(g) for g in ("COL_M", "COL_I")}
 
 
+ZAP_TIPOS = {
+    "Z-1": dict(B=1.00, L=1.40, h=0.50, Df=1.20, dado=0.40,
+                acero='Ø 1/2" @ 0.20 m en ambos sentidos (malla inferior), recubrimiento 7.5 cm',
+                acero_dado='4 Ø 5/8" + 4 Ø 1/2", estribos Ø 3/8": 1 @ 0.05, 5 @ 0.10, resto @ 0.20 m',
+                uso="columnas junto a cercos, leña y esquinas (excéntrica: no invade al vecino)"),
+    "Z-2": dict(B=1.50, L=1.50, h=0.60, Df=1.50, dado=0.55,
+                acero='Ø 5/8" @ 0.15 m en ambos sentidos (malla inferior), recubrimiento 7.5 cm',
+                acero_dado='8 Ø 3/4", estribos Ø 3/8": 1 @ 0.05, 8 @ 0.10, resto @ 0.15 m',
+                uso="columnas del borde de la isla (dimensionada para el restaurante de 2 pisos)"),
+    "Z-3": dict(B=1.40, L=1.40, h=0.50, Df=1.20, dado=0.40,
+                acero='Ø 1/2" @ 0.175 m en ambos sentidos (malla inferior), recubrimiento 7.5 cm',
+                acero_dado='8 Ø 5/8", estribos Ø 3/8": 1 @ 0.05, 5 @ 0.10, resto @ 0.20 m',
+                uso="columna G1 junto al garaje (recibe la viga VT-1)"),
+    "Z-4": dict(B=1.50, L=1.80, h=0.60, Df=1.50, dado=0.55,
+                acero='Ø 5/8" @ 0.15 m en ambos sentidos (malla inferior), recubrimiento 7.5 cm',
+                acero_dado='8 Ø 3/4", estribos Ø 3/8": 1 @ 0.05, 8 @ 0.10, resto @ 0.15 m',
+                uso="columna IA1 junto a la calle lateral: excéntrica, unida a la zapata de IA2 con la viga de "
+                    "cimentación VC-1 (0.30 × 0.60 m, 3 Ø 3/4\" arriba y abajo, estribos Ø 3/8\" @ 0.20 m)"),
+}
+TIPO_ZAPATA = {n: ("Z-4" if n == "IA1" else "Z-2" if t == "isla" else ("Z-3" if n == "G1" else "Z-1"))
+               for n, _, t in de.columnas()}
+ZAP = {"perimetro": ZAP_TIPOS["Z-1"]["L"], "isla": ZAP_TIPOS["Z-2"]["B"], "garaje": ZAP_TIPOS["Z-3"]["B"]}
+
+
+def huella_zapata(n):
+    """Polígono (u, v) de la zapata: excéntrica junto a linderos, leña y garaje; centrada en el resto."""
+    from shapely import affinity
+    from shapely.geometry import box as _box
+    c = de.col(n)
+    z = ZAP_TIPOS[TIPO_ZAPATA[n]]
+    s_, d_ = de.a_dc(c)
+    if n == "C1":                                           # esquina D: excéntrica en dos sentidos
+        return de.DC.rect(0.0, z["B"], 0.0, z["L"])
+    if n in ("C3", "C4", "C5"):
+        return de.DC.rect(s_ - z["B"] / 2, s_ + z["B"] / 2, 0.0, z["L"])
+    if n == "C2":                                           # frente al almacén de leña: crece hacia el pasillo
+        return de.DC.rect(s_ - z["B"] / 2, s_ + z["B"] / 2, d_ - 0.20, d_ - 0.20 + z["L"])
+    if n.startswith("B"):
+        return _box(c[0] - z["B"] / 2, 0.0, c[0] + z["B"] / 2, z["L"])
+    if n == "A1":                                           # junto al cerco del jirón
+        sa = float(np.dot(c - de.BA.p0, de.BA.t))
+        return de.BA.rect(sa - z["B"] / 2, sa + z["B"] / 2, 0.0, z["L"])
+    if n == "G1":                                           # al norte del garaje existente (no toca su cimiento)
+        return _box(c[0] - z["B"] / 2, c[1] - 0.30, c[0] + z["B"] / 2, c[1] - 0.30 + z["L"])
+    if n == "IA1":                                          # junto a la calle lateral
+        return de.DC.rect(0.0, z["B"], d_ - z["L"] / 2, d_ + z["L"] / 2)
+    q = _box(c[0] - z["B"] / 2, c[1] - z["L"] / 2, c[0] + z["B"] / 2, c[1] + z["L"] / 2)
+    return affinity.rotate(q, de.ang_col(n), origin=tuple(c))
+
+
+def viga_cimentacion():
+    """Eje de la viga de cimentación VC-1 (IA1 -> IA2)."""
+    return [(de.col(a), de.col(b)) for a, b in CONECTADAS.items()]
+
+
+def _servicio_columna(n):
+    """(N, M) de servicio en la base: (D + Lr) y (D + 0.8 E), el más desfavorable para el suelo."""
+    out = []
+    for a in RESULTADOS.values():
+        m = a["m"]
+        for nd in m.apoyos:
+            if not any(e.i == nd and e.col == n for e in m.elems):
+                continue
+            for comb in (("D", "Lr"), ("D", "E")):
+                R = a["res"][comb[0]][2][nd] + (0.8 if comb[1] == "E" else 1.0) * a["res"][comb[1]][2][nd]
+                out.append((float(R[1]), abs(float(R[2]))))
+    extra = max(EXTRA.get(n, {"x": 0.0}).values()) / 1.45 if n in EXTRA else 0.0
+    if not out:
+        out = [(0.0, 0.0)]
+    return [(N + extra, M) for N, M in out]
+
+
+CONECTADAS = {"IA1": "IA2"}   # zapata excéntrica junto a la calle lateral + viga de cimentación VC-1
+
+
+def verificar_zapatas():
+    """Presión máxima en el suelo (kPa) de cada zapata con su excentricidad real (flexión biaxial)."""
+    gam_c, gam_s = 24.0, 18.0
+    res = {}
+    for n, c, t in de.columnas():
+        tp = TIPO_ZAPATA[n]
+        z = ZAP_TIPOS[tp]
+        pol = huella_zapata(n)
+        A = pol.area
+        cen = np.array(pol.centroid.coords[0])
+        # ejes locales de la zapata (lados del rectángulo)
+        xy = np.asarray(pol.minimum_rotated_rectangle.exterior.coords)[:4]
+        e1, e2 = xy[1] - xy[0], xy[2] - xy[1]
+        L1, L2 = np.linalg.norm(e1), np.linalg.norm(e2)
+        u1, u2 = e1 / L1, e2 / L2
+        W = A * z["h"] * gam_c + A * (z["Df"] - z["h"]) * gam_s + z["dado"] ** 2 * (z["Df"] - z["h"] + ALT_DADO) * gam_c
+        casos = _servicio_columna(n)
+        if t == "isla":
+            casos.append((COL_ISLA_E2["P_serv"], 0.0))           # restaurante (2.ª etapa)
+        qmax = 0.0
+        if n in CONECTADAS:                                      # viga de cimentación: presión casi uniforme
+            casos = [(max(N for N, _ in casos), 0.0)]
+            u1 = u2 = np.zeros(2)
+        for N, M in casos:
+            Nt = N + W
+            ex = abs(float(np.dot(np.asarray(c) - cen, u1))) * N / Nt + M / Nt
+            ey = abs(float(np.dot(np.asarray(c) - cen, u2))) * N / Nt
+            q = Nt / A * (1 + 6 * ex / L1 + 6 * ey / L2)
+            if 6 * ex / L1 + 6 * ey / L2 > 1.0:                  # fuera del núcleo: presión triangular (aprox.)
+                q = 2 * Nt / (3 * max(L2, 0.1) * max(L1 / 2 - ex, 0.05)) * (1 + 6 * ey / L2)
+            qmax = max(qmax, q * (1.10 if n in CONECTADAS else 1.0))
+        res[n] = dict(tipo=tp, q=qmax, ok=qmax <= Q_ADM, W=W, area=A)
+    return res
+
+
+Q_ZAP = verificar_zapatas()
+
+
 def zapatas():
     out = {}
-    gam_c, gam_s = 24.0, 18.0
-    # Z-1 perimetral excéntrica (no invade al vecino): 1.00 × 1.40, columna a 0.40 del lindero
-    b = BASES["COL_M"]
-    Bz, Lz, hz, Df = 1.00, 1.40, 0.50, 1.20
-    e_geo = Lz / 2 - (de.D_COL_MURO - 0.0)
-    W = Bz * Lz * hz * gam_c + Bz * Lz * (Df - hz) * gam_s + 0.40 * 0.40 * (Df - hz + ALT_DADO) * gam_c
-    N = b["Ps"] + W
-    M = b["Ps"] * e_geo + b["Ms"]
-    e = M / N
-    q = 2 * N / (3 * Bz * (Lz / 2 - e)) if e > Lz / 6 else N / (Bz * Lz) * (1 + 6 * e / Lz)
-    T_up = b["Tu"]
-    out["Z-1"] = dict(B=Bz, L=Lz, h=hz, Df=Df, q=q, ok=q <= 1.3 * Q_ADM, uplift=T_up, W=W,
-                      acero="Ø 1/2\" @ 0.20 m en ambos sentidos (malla inferior)",
-                      dado="0.40 × 0.40 m, 4 Ø 5/8\" + 4 Ø 1/2\", estribos Ø 3/8\" @ 0.15 m")
-    # Z-2 isla (dimensionada para el restaurante): concéntrica
-    P = COL_ISLA_E2["P_serv"]
-    lado = 1.20
-    while (P + lado ** 2 * 0.60 * gam_c + lado ** 2 * 0.90 * gam_s) / lado ** 2 > Q_ADM:
-        lado += 0.10
-    lado = round(lado, 2)
-    q2 = (P + lado ** 2 * 0.60 * gam_c + lado ** 2 * 0.90 * gam_s) / lado ** 2
-    out["Z-2"] = dict(B=lado, L=lado, h=0.60, Df=1.50, q=q2, ok=q2 <= Q_ADM, P=P,
-                      acero="Ø 5/8\" @ 0.15 m en ambos sentidos (malla inferior)",
-                      dado="0.55 × 0.55 m, 8 Ø 3/4\", estribos Ø 3/8\" @ 0.10 m")
-    # Z-3 apoyos de VT-1 / VB-1 y columna frente a la leña (concéntrica)
-    out["Z-3"] = dict(B=1.20, L=1.20, h=0.50, Df=1.20, q=None, ok=True,
-                      acero="Ø 1/2\" @ 0.20 m en ambos sentidos", dado="0.40 × 0.40 m, 8 Ø 5/8\"")
+    for tp, z in ZAP_TIPOS.items():
+        cols = [n for n in TIPO_ZAPATA if TIPO_ZAPATA[n] == tp]
+        out[tp] = dict(z, n=len(cols), cols=cols, q=max(Q_ZAP[n]["q"] for n in cols))
+    out["Z-2"]["P"] = out["Z-4"]["P"] = COL_ISLA_E2["P_serv"]
     return out
 
 
 ZAPATAS = zapatas()
-TIPO_ZAPATA = {n: ("Z-2" if t == "isla" else ("Z-3" if n in ("C2", "G1", "A1") else "Z-1"))
-               for n, _, t in de.columnas()}
-ZAP = {"perimetro": 1.20, "isla": ZAPATAS["Z-2"]["B"], "garaje": 1.20}       # compatibilidad
+
+
+def concreto():
+    """Metrado de cimentación (m³, kg de acero, m² de encofrado)."""
+    v_zap = v_dado = v_sol = enc = 0.0
+    kg = 0.0
+    for n, _, _ in de.columnas():
+        z = ZAP_TIPOS[TIPO_ZAPATA[n]]
+        A = huella_zapata(n).area
+        v_zap += A * z["h"]
+        v_sol += A * 0.10
+        hd = z["Df"] - z["h"] + ALT_DADO
+        v_dado += z["dado"] ** 2 * hd
+        enc += 4 * z["dado"] * hd
+        kg += A * z["h"] * (55 if TIPO_ZAPATA[n] in ("Z-2", "Z-4") else 45) + z["dado"] ** 2 * hd * 160
+    exc = sum((huella_zapata(n).buffer(0.30, join_style=2).area) * ZAP_TIPOS[TIPO_ZAPATA[n]]["Df"]
+              for n, _, _ in de.columnas())
+    for a, b in viga_cimentacion():                         # VC-1 0.30 × 0.60
+        Lv = float(np.linalg.norm(b - a)) - 1.5
+        v_zap += 0.30 * 0.60 * Lv
+        kg += 0.30 * 0.60 * Lv * 130
+        enc += 2 * 0.60 * Lv
+        exc += 0.90 * 1.10 * Lv
+    return dict(zapatas=v_zap, dados=v_dado, solado=v_sol, encofrado=enc, acero_kg=kg, excavacion=exc)
+
+
+CONCRETO = concreto()
 
 
 # --------------------------------------------------------------------------
 # Metrado y lista de materiales
 # --------------------------------------------------------------------------
+def diagonales_techo(pa, pb):
+    """Diagonales (en planta) del arriostre de techo en X entre dos pórticos, en paños de ≈45°."""
+    A_, B_ = de.portico(pa), de.portico(pb)
+    sep = float(np.linalg.norm(A_.p0 - B_.p0))
+    L = min(A_.L, B_.L)
+    k = max(1, round(L / sep))
+    out = []
+    for i in range(k):
+        a0 = A_.p0 + (A_.p1 - A_.p0) * (i / k) * (L / A_.L)
+        a1 = A_.p0 + (A_.p1 - A_.p0) * ((i + 1) / k) * (L / A_.L)
+        b0 = B_.p0 + (B_.p1 - B_.p0) * (i / k) * (L / B_.L)
+        b1 = B_.p0 + (B_.p1 - B_.p0) * ((i + 1) / k) * (L / B_.L)
+        out += [(a0, b1), (a1, b0)]
+    return out
+
+
 def _barras(ml):
     return math.ceil(ml * 1.05 / 6.0)
 
@@ -830,9 +960,8 @@ def metrado_detallado():
         Lb = float(np.linalg.norm(de.col(c1) - de.col(c0)))
         L_var += 2 * math.hypot(Lb, 3.0)
     for p0, p1 in de.ARRIOSTRES_T:
-        a_, b_ = de.portico(p0), de.portico(p1)
-        sep = float(np.linalg.norm(a_.p0 - b_.p0))
-        L_var += 2 * math.hypot(sep, min(a_.L, b_.L))
+        for q0, q1 in diagonales_techo(p0, p1):
+            L_var += float(np.linalg.norm(np.asarray(q1) - np.asarray(q0)))
     kg_tubos = {k: v * CATALOGO[k].kg_m for k, v in ml.items()}
     # planchas (kg): bases, cartelas, conexiones tijeral-columna, empalmes
     n_m = sum(1 for _, _, t in de.columnas() if t != "isla")
@@ -849,7 +978,7 @@ def metrado_detallado():
     pernos_anc = {"Ø 5/8\" × 0.50 m (F1554 Gr. 36), con tuerca y arandela": n_m * 4,
                   "Ø 3/4\" × 0.60 m (F1554 Gr. 36), con tuerca y arandela": n_i * 4}
     pernos_con = len(de.PORTICOS) * 2 * 4 + 6 * 4                         # A325 Ø 5/8" × 2"
-    templadores = len(de.ARRIOSTRES_V) * 2 + len(de.ARRIOSTRES_T) * 2
+    templadores = len(de.ARRIOSTRES_V) * 2 + sum(len(diagonales_techo(a, b)) for a, b in de.ARRIOSTRES_T)
     kg_estr = sum(kg_tubos.values()) + kg_pl + kg_ang + kg_var
     area_pint = sum(v * CATALOGO[k].perimetro for k, v in ml.items()) + kg_pl / KG_M3 / 0.0095 * 2 + L_ang * 0.076
     # cobertura y accesorios
@@ -968,8 +1097,10 @@ def resumen():
         ("Deriva sísmica", f"{d_max:.4f} ≤ {DERIVA_MAX:.3f} (E.030)"),
         ("Arriostres", f"varilla lisa Ø 5/8\" con templador (uso {ARRIOSTRE['ratio'] * 100:.0f} %)"),
         ("Zapatas", f"Z-1 {ZAPATAS['Z-1']['B']:.2f}×{ZAPATAS['Z-1']['L']:.2f} excéntrica; Z-2 "
-                    f"{ZAPATAS['Z-2']['B']:.2f}×{ZAPATAS['Z-2']['B']:.2f} (isla, 2 pisos); q adm supuesta "
-                    f"{Q_ADM / 100:.1f} kg/cm²"),
+                    f"{ZAPATAS['Z-2']['B']:.2f}×{ZAPATAS['Z-2']['B']:.2f} (isla, 2 pisos); Z-3 "
+                    f"{ZAPATAS['Z-3']['B']:.2f}×{ZAPATAS['Z-3']['L']:.2f}; Z-4 "
+                    f"{ZAPATAS['Z-4']['B']:.2f}×{ZAPATAS['Z-4']['L']:.2f} + VC-1; q máx. "
+                    f"{max(z['q'] for z in ZAPATAS.values()) / 100:.2f} kg/cm² (adm. supuesta {Q_ADM / 100:.1f})"),
         ("Acero estructural", f"{ACERO_KG:,.0f} kg ({ACERO_KG / (de.TECHO_R1.area + de.TECHO_R2.area):.1f} kg/m² de techo)"),
     ]
 
@@ -1034,7 +1165,9 @@ if __name__ == "__main__":
     print("Col isla E2", {k: (round(v, 1) if isinstance(v, float) else v) for k, v in COL_ISLA_E2.items() if k != "sec"})
     print("Bases", {g: {k: round(v, 1) for k, v in b.items()} for g, b in BASES.items()})
     print("Placas", {g: {k: (round(v, 2) if isinstance(v, float) else v) for k, v in p.items()} for g, p in PLACAS.items()})
-    print("Zapatas", {k: {kk: (round(vv, 2) if isinstance(vv, float) else vv) for kk, vv in z.items()} for k, z in ZAPATAS.items()})
+    print("Zapatas", {k: (z["n"], round(z["q"], 1)) for k, z in ZAPATAS.items()})
+    print("q por columna", {n: (r["tipo"], round(r["q"], 1)) for n, r in Q_ZAP.items()})
+    print("Concreto", {k: round(v, 2) for k, v in CONCRETO.items()})
     for k, v in resumen():
         print(f"{k:24s} {v}")
     print("kg por tubo", {k: round(v) for k, v in MET["kg_tubos"].items()})

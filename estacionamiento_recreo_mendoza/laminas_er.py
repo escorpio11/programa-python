@@ -3,9 +3,9 @@ Láminas del anteproyecto (PDF A3): estacionamiento techado + restaurante recreo
 
     A-01  Etapa 1: estacionamiento techado (combis, pick-ups, autos y motos)
     A-02  Etapa 2: restaurante recreo central y estacionamiento
-    A-03  Planta de techos y cortes (gálibo de 3.00 m para combis)
-    A-04  Restaurante recreo: plantas del 1.er y 2.º piso (esquema)
-    E-01  Estructura metálica y cimentación
+    A-03  Planta de techos y corte (gálibo de 3.00 m para combis)
+    A-04  Restaurante recreo: plantas del 1.er y 2.º piso (esquema, sin ascensor)
+    E-01 a E-04  Estructura metálica (ver laminas_estructura_er.py)
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ dib.SUBPROYECTO = "ANTEPROYECTO EN 2 ETAPAS - ESTRUCTURA METÁLICA"
 dib.FECHA = "DICIEMBRE 2026"
 
 g = de.g
-TOTAL = 5
+TOTAL = 8
 ESC = 150
 ORIGEN = (-3.6, -2.2)
 X0, Y0 = 11.5, 34.0
@@ -47,6 +47,7 @@ F_PICKUP = "#dce9f7"
 F_ACC = "#bcd7f2"
 F_MOTO = "#fbecc8"
 F_ISLA = "#f1ece3"
+F_JARDIN = "#dcebd2"
 F_REST = "#f6d2ad"
 F_EXIST = "#dcd6cc"
 F_SERV = "#efe7f4"
@@ -153,22 +154,23 @@ def dibujar_existentes(v: Vista, h=1.4):
                 bbox=dict(fc="white", ec="none", pad=0.5, alpha=0.9))
 
 
-def dibujar_columnas(v: Vista, etapa, rotulo=False):
+def dibujar_columnas(v: Vista, etapa, rotulo=False, lado=None):
+    """Columnas orientadas con su nave (negro: perímetro; rojo: borde de la isla, listas para 2 pisos)."""
     for nom, c, tipo in de.columnas():
         q = P2(c)
         col = ROJO if tipo == "isla" else "k"
-        v.poly(Point(q).buffer(de.COL_LADO / 2, cap_style=3), fc=col, ec=col, lw="fino", z=8)
+        v.poly(de.cuadrado(nom, lado or (0.30 if tipo == "isla" else 0.22)), fc=col, ec=col, lw="fino", z=8)
         if rotulo:
-            v.texto(q + np.array([0.0, 0.55]), nom, h=1.0, z=8, color=col)
-    for c in de.columnas_isla_interiores():
-        v.poly(Point(c).buffer(de.COL_LADO / 2, cap_style=3), fc=ROJO, ec=ROJO, lw="fino", z=8)
+            v.texto(q + np.array([0.0, 0.62]), nom, h=1.0, z=8, color=col)
 
 
 def dibujar_techos(v: Vista, etapa):
-    for t, col in ((de.TECHO_R1, AZUL), (de.TECHO_R2, AZUL)):
-        v.poly(t, fc="none", ec=col, lw="medio", ls=(0, (6, 2)), z=6.5)
-    v.poly(de.TECHO_ISLA, fc="none", ec=ROJO, lw="medio", ls=(0, (6, 2, 1, 2)), z=6.5)
-    v.linea([de.ESQ_ISLA, de.COL_GARAJE], lw="grueso", color="#7b1fa2", z=6.6)
+    for t in (de.TECHO_R1, de.TECHO_R2):
+        v.poly(t, fc="none", ec=AZUL, lw="medio", ls=(0, (6, 2)), z=6.5)
+    if etapa == 2:
+        v.poly(de.TECHO_ISLA, fc="none", ec=ROJO, lw="medio", ls=(0, (6, 2, 1, 2)), z=6.5)
+    for nombre, (a, b) in de.VIGAS.items():
+        v.linea([a, b], lw="grueso", color="#7b1fa2", z=6.6)
 
 
 def flechas_circulacion(v: Vista):
@@ -190,7 +192,7 @@ def cotas(v: Vista):
     v.cota(C, D, offset_mm=10, lado=-1, texto="30.00", h=2.0)
     v.cota(D, A, offset_mm=44, lado=-1, texto="20.00", h=2.0)
     # bandas a lo largo de B-C
-    for (a, b) in ((0.15, 6.15), (6.15, 13.15), (13.15, 18.85)):
+    for (a, b) in ((0.15, 6.15), (6.15, 13.15)):
         v.cota((31.0 - 0.0, a) if False else (2.2, a), (2.2, b), offset_mm=0, h=1.3, ext=False, lado=1)
     # anchos de plaza en la fila B
     pB = [p for p in de.FILA_B]
@@ -217,22 +219,21 @@ def cebra(v: Vista, p0, p1, ancho=1.2, n=6):
 
 
 def peatones(v: Vista, etapa):
-    """Rutas peatonales techadas (verde) y pasos pintados sobre los pasillos."""
+    """Rutas peatonales bajo techo (verde) y pasos pintados sobre los pasillos."""
     estilo = dict(lw=0.45 * dib.MM, color=C_PEA, ls=(0, (4, 2)), z=9.2)
-    p1 = de.punto_AB(sum(de.P1_B) / 2) + 0.8 * np.array(de.BA.n)
     p2 = de.DA.punto(sum(de.P3_D) / 2) + 0.8 * np.array(de.DA.n)
+    v2 = de.punto_AB(de.V2_B[0] + 0.9) + 0.9 * np.array(de.BA.n)        # puerta peatonal del portón V-2
     if etapa == 1:
-        # fila B -> paso sobre el pasillo B -> punta de la isla -> P-1
-        cebra(v, (10.6, de.D_PAS[0] + 0.2), (10.6, de.D_PAS[1] - 0.1))
-        v.linea([(10.6, 6.4), (10.6, 13.6), (10.6, 15.0), tuple(p1)], **estilo)
-        # fila A -> paso sobre el pasillo A -> isla -> P-1 ; y motos/fila A -> P-2 por el borde del pasillo
-        a0, a1 = de.SD(8.6, de.D_PAS[0] + 0.1), de.SD(8.6, de.D_PAS[1] - 0.1)
-        cebra(v, a0, a1)
-        v.linea([de.SD(8.6, 6.4), de.SD(8.6, 13.4), de.SD(8.0, 19.6), (14.8, 19.9), (12.2, 19.0), tuple(p1)],
-                **estilo)
-        v.linea([de.SD(9.0, 6.3), de.SD(2.8, 6.3), tuple(p2)], **estilo)
-        v.flecha_simple(de.SD(3.2, 6.3), tuple(p2), color=C_PEA, lw="medio", cab=1.6, z=9.3)
-        v.flecha_simple((11.4, 17.4), tuple(p1), color=C_PEA, lw="medio", cab=1.6, z=9.3)
+        # fila B -> por el frente de las plazas -> puerta peatonal del portón V-2
+        v.linea([(28.0, 6.45), (5.0, 6.45), tuple(v2)], **estilo)
+        v.flecha_simple((5.6, 6.45), tuple(v2), color=C_PEA, lw="medio", cab=1.6, z=9.3)
+        # fila A y motos -> por el frente de las plazas -> puerta P-2 de la calle lateral
+        v.linea([de.SD(21.0, 6.45), de.SD(2.8, 6.45), tuple(p2)], **estilo)
+        v.flecha_simple(de.SD(3.2, 6.45), tuple(p2), color=C_PEA, lw="medio", cab=1.6, z=9.3)
+        # paso pintado hacia la garita y los SS.HH. de la isla
+        cebra(v, (12.6, de.D_PAS[0] + 0.25), (12.6, de.D_PAS[1] - 0.1))
+        v.linea([(12.6, 6.45), (12.6, 13.7)], **estilo)
+        v.flecha_simple((12.6, 12.0), (12.6, 13.75), color=C_PEA, lw="medio", cab=1.6, z=9.3)
     else:
         cebra(v, (16.4, de.D_PAS[0] + 0.2), (16.4, de.D_PAS[1] - 0.1))
         a0, a1 = de.SD(11.6, de.D_PAS[0] + 0.1), de.SD(11.6, de.D_PAS[1] - 0.1)
@@ -240,19 +241,9 @@ def peatones(v: Vista, etapa):
         for a, b in (((16.4, 6.6), (16.4, 13.3)), (de.SD(11.6, 6.6), de.SD(11.6, 13.4))):
             v.linea([a, b], **estilo)
             v.flecha_simple(P2(a) + (P2(b) - P2(a)) * 0.7, b, color=C_PEA, lw="medio", cab=1.6, z=9.3)
-        for p_ in (p1, de.DA.punto(15.4) + 0.8 * np.array(de.DA.n)):
-            v.texto(p_ + 1.2 * (p_ - np.array(de.ISLA.centroid.coords[0])) / np.linalg.norm(
-                p_ - np.array(de.ISLA.centroid.coords[0])) * 0, "", h=1.0)
 
 
-def ruta_peatonal(v: Vista, etapa):
-    if etapa == 1:
-        pts = [de.FILA_C[0].frente + np.array([1.0, -0.3]) * 0 + np.array([-1.0, 0.6]),
-               (10.5, 18.0), tuple(de.punto_AB(sum(de.P1_B) / 2) + np.array([0.6, -0.3]))]
-    else:
-        pts = []
-    if pts:
-        v.linea([P2(p) for p in pts], lw=0.5 * dib.MM, color=C_PEA, ls=(0, (4, 2)), z=9)
+
 
 
 # ==========================================================================
@@ -266,15 +257,17 @@ def lamina_planta(pdf, png_dir, etapa):
     pl.dibujar_entorno(v)
     v.poly(de.INTERIOR, fc="#f7f7f5", ec="none", z=0.5)
     v.poly(de.PASILLOS, fc=F_PASILLO, ec="none", z=1)
-    v.poly(de.ISLA, fc=F_ISLA, ec="k", lw="fino", z=1.2)
+    v.poly(de.ISLA, fc=F_JARDIN if etapa == 1 else F_ISLA, ec="k", lw="fino", z=1.2)
     dibujar_plazas(v, etapa)
     dibujar_existentes(v)
     if etapa == 1:
         for pol, txt in ((de.GARITA, "GARITA"), (de.SSHH, "SS.HH.")):
             v.poly(pol, fc=F_SERV, ec="k", lw="grueso", z=3)
             v.texto(np.array(pol.centroid.coords[0]), txt, h=1.0, z=7)
-        v.texto((15.6, 21.2), "ISLA CENTRAL\nTECHO ALTO DEFINITIVO\n(FUTURO RESTAURANTE)", h=1.3, weight="bold",
-                color=ROJO, linespacing=1.05, z=9, bbox=dict(fc="white", ec="none", pad=0.4, alpha=0.85))
+        for c in ((14.2, 17.2), (17.6, 22.6), (19.6, 16.4), (15.0, 23.4), (20.9, 24.6), (13.2, 20.0)):
+            v.circulo(c, 2.4, fc="#b9d7a8", ec="#5c8a3e", lw="fino", z=2.5)
+        v.texto((17.4, 20.0), "ZONA DE RECREO - JARDÍN\nSIN ESTACIONAMIENTO\n(FUTURO RESTAURANTE)", h=1.3,
+                weight="bold", color=VERDE, linespacing=1.05, z=9, bbox=dict(fc="white", ec="none", pad=0.4, alpha=0.85))
     else:
         dibujar_restaurante_general(v)
         v.poly(de.GLP, fc="#f3c9c0", ec="k", lw="grueso", z=3)
@@ -313,23 +306,28 @@ def lamina_planta(pdf, png_dir, etapa):
              ("rect", F_ACC, "Plaza accesible"), ("rect", F_PASILLO, "Pasillo vehicular techado"),
              ("hatch", (F_EXIST, "xx"), "Estructuras existentes (se conservan)"),
              ("dash", AZUL, "Borde de techo a una agua (naves R1 y R2)"),
-             ("dash", ROJO, "Techo alto de la isla central"),
-             ("col", "k", "Columna metálica (perímetro)")]
-    if etapa == 2:
-        items.insert(4, ("rect", F_REST, "Restaurante recreo (2 pisos)"))
+             ("col", "k", "Columna metálica del perímetro"),
+             ("rect", ROJO, "Columna del borde de la isla (lista para 2 pisos)")]
+    if etapa == 1:
+        items.insert(4, ("rect", F_JARDIN, "Isla de recreo: jardín, garita y SS.HH."))
+    else:
+        items.insert(4, ("rect", F_REST, "Restaurante recreo (2 pisos, sin ascensor)"))
+        items.insert(6, ("dash", ROJO, "Techo del restaurante (2.ª etapa)"))
     yb = lp.leyenda(h, x, yb - 9, items, paso=3.6)
     if etapa == 1:
         notas = [
-            "1. Todo el estacionamiento queda bajo techo: plazas, pasillos, motos y el camino peatonal a la puerta P-1.",
-            "2. Circulación en un solo sentido: se ingresa por la calle lateral (V-1) y se sale al Jr. Rodríguez de Mendoza (V-2), con la garita junto a la salida.",
-            "3. La isla central lleva desde ahora su techo alto, columnas y zapatas definitivos para el restaurante de la 2.ª etapa; mientras tanto aloja las plazas 14 a 19.",
-            "4. Se conservan el almacén de leña y el garaje del propietario.",
+            "1. La isla central es zona de recreo: no lleva estacionamiento en ninguna etapa. En la 1.ª etapa es jardín con garita y SS.HH.; en la 2.ª se levanta allí el restaurante.",
+            "2. Plazas, pasillos y motos quedan bajo techo; del vehículo a la salida se camina cubierto (puerta peatonal en el portón V-2 y puerta P-2).",
+            "3. Un solo sentido: ingreso por la calle lateral (V-1) y salida al Jr. Rodríguez de Mendoza (V-2), con la garita junto a la salida.",
+            "4. Las columnas rojas del borde de la isla y sus zapatas se construyen desde ahora para el restaurante de 2 pisos.",
+            "5. Se conservan el almacén de leña y el garaje del propietario. Topes de llanta a 0.90 m del fondo de cada plaza.",
         ]
     else:
         notas = [
-            "1. El restaurante ocupa la isla central bajo el techo construido en la 1.ª etapa; las plazas 01 a 13 siguen techadas.",
-            "2. Del auto al restaurante se camina siempre bajo techo; ingresos peatonales desde ambas calles (P-1 y P-3).",
-            "3. La caseta de GLP reemplaza dos plazas de motos; la leña llega a la cocina cruzando el pasillo A.",
+            "1. El restaurante ocupa la isla central; las 13 plazas y las motos siguen techadas como en la 1.ª etapa.",
+            "2. Del auto al restaurante se camina bajo techo: las naves R1 y R2 llegan al borde de la isla.",
+            "3. Sin ascensor: el 1.er piso tiene el ingreso accesible, el SS.HH. accesible y la atención completa; al 2.º piso (terraza) se sube por escalera.",
+            "4. La caseta de GLP reemplaza dos plazas de motos de la esquina; la leña llega a la cocina cruzando el pasillo A.",
         ]
     h.notas(yb - 2, "NOTAS", notas, h=1.4, ancho_chars=64)
     h.guardar(pdf, os.path.join(png_dir, f"{codigo}.png") if png_dir else None)
@@ -352,109 +350,97 @@ def dibujar_restaurante_general(v: Vista):
 # ==========================================================================
 import estructura_er as ee  # noqa: E402
 
-U_CORTE = 14.6
+U_CORTE = 15.75        # corte 1-1 por el pórtico P-8
 
 
-def lineas_tijerales():
-    """Ejes de tijerales: (p0, p1) en (u, v) para las naves R1 y R2."""
-    out = []
-    s = de.S_COL_ISLA_A[0]
-    while s <= de.S_VT1_FIN + 1e-6:
-        p0 = de.SD(s, de.D_COL_MURO)
-        if s <= de.S_ESQ:
-            p1 = de.SD(s, de.D_COL_ISLA)
-        else:                                              # apoya en VT-1
-            k = (s - de.S_ESQ) / (de.S_VT1_FIN - de.S_ESQ)
-            a, b = de.ESQ_ISLA + np.array([-0.3, 0.3]), de.COL_GARAJE
-            p1 = a + (b - a) * k
-        out.append(("R1", P2(p0), P2(p1)))
-        s += ee.SEP_TIJ
-    u = 4.30
-    while u <= de.COL_GARAJE[0] + 1e-6:
-        p0 = np.array([u, de.D_COL_MURO])
-        if u <= de.ESQ_ISLA[0] - 0.3:
-            v_top = de.D_PAS[1] + 0.25
-            ab = de.BA.punto(0)
-            v_ab = u * math.tan(math.radians(g.ANGULOS["B"])) - 0.4
-            v_top = min(v_top, v_ab)
-            p1 = np.array([u, v_top])
-        else:
-            a, b = de.ESQ_ISLA + np.array([-0.3, 0.3]), de.COL_GARAJE
-            k = (u - a[0]) / (b[0] - a[0])
-            p1 = a + (b - a) * k
-        out.append(("R2", p0, p1))
-        u += ee.SEP_TIJ
-    return out
 
 
-def vigas_borde():
-    lin = [[de.SD(s, de.D_COL_MURO) for s in (de.S_COL_MURO_CD[0], de.S_COL_MURO_CD[-1])],
-           [(u, de.D_COL_MURO) for u in (de.U_COL_MURO_BC[0], de.U_COL_MURO_BC[-1])],
-           [de.SD(s, de.D_COL_ISLA) for s in (de.S_COL_ISLA_A[0], de.S_ESQ)],
-           [(u, de.D_PAS[1] + 0.25) for u in (de.U_COL_ISLA_B[0], de.ESQ_ISLA[0] - 0.3)]]
-    return [[P2(p) for p in l] for l in lin]
+
+
+
+
+def v_fin_corte():
+    ln = LineString([(U_CORTE, -1.0), (U_CORTE, 40.0)]).intersection(de.LOTE)
+    return ln.bounds[3]
+
+
+def dibujar_estructura_planta(v: Vista, correas=True, etiquetas=True, h=1.3):
+    """Pórticos, vigas, amarres y correas en planta (1.ª etapa)."""
+    if correas:
+        for nave, ln in de.correas():
+            v.linea(list(ln.coords), lw="fino", color="#9fb6cf", z=3.5)
+    for linea in de.AMARRES:
+        v.linea([de.col(n) for n in linea], lw="medio", color="k", z=4.4)
+    for p in de.PORTICOS:
+        a, b = P2(p.p0), P2(p.p1)
+        if p.voladizo:
+            a = a - (b - a) / np.linalg.norm(b - a) * p.voladizo
+        v.linea([a, b], lw="grueso", color="#1565c0", z=4.5)
+        if etiquetas:
+            d = (b - a) / np.linalg.norm(b - a)
+            v.marca_eje(a - d * 1.4, p.nombre.replace("P-", "P"), r_mm=2.3, h=1.25)
+    for nombre, (a, b) in de.VIGAS.items():
+        v.linea([a, b], lw="mgrueso", color="#7b1fa2", z=4.6)
+        if etiquetas:
+            m = (P2(a) + P2(b)) / 2
+            d = P2(b) - P2(a)
+            ang = math.degrees(math.atan2(d[1], d[0]))
+            ang = ang - 180 if ang > 90 else (ang + 180 if ang < -90 else ang)
+            v.texto(m + np.array([-d[1], d[0]]) / np.linalg.norm(d) * 0.9, nombre, h=h, color="#7b1fa2",
+                    weight="bold", ang=ang, z=9)
 
 
 def lamina_A03(pdf, png_dir):
     h = Hoja("A-03", "PLANTA DE TECHOS Y CORTE", "ARQUITECTURA", "INDICADA", 3, TOTAL,
-             subtitulo="COBERTURA TOTAL Y GÁLIBO DE 3.00 m")
+             subtitulo="1.ª ETAPA: COBERTURA TOTAL Y GÁLIBO DE 3.00 m")
     v = h.vista(22.0, 154.0, 250, (-2.0, -1.0))
     v.poly(de.LOTE, fc="white", ec="k", lw="grueso", z=1)
+    v.poly(de.ISLA, fc=F_JARDIN, ec="k", lw="fino", z=1.2)
     for t in (de.TECHO_R1, de.TECHO_R2):
         v.poly(t, fc="#dfe9f3", ec=AZUL, lw="medio", z=2)
-    v.poly(de.TECHO_ISLA, fc="#f6d8cf", ec=ROJO, lw="medio", z=3)
-    v.poly(de.GARAJE, fc=F_EXIST, ec="k", lw="fino", z=1.5, hatch="xx", hatch_color="#b9b2a6")
-    for nave, a, b in lineas_tijerales():
-        v.linea([a, b], lw="fino", color="#5b7fa6", z=4)
-    for l in vigas_borde():
-        v.linea(l, lw="grueso", color="k", z=4.5)
-    v.linea([de.ESQ_ISLA, de.COL_GARAJE], lw="mgrueso", color="#7b1fa2", z=4.6)
-    # cumbrera de la isla (paralela a B-C) y flechas de pendiente
-    x0, y0, x1, y1 = de.TECHO_ISLA.bounds
-    v_cum = (de.D_PAS[1] + 25.0) / 2
-    cum = LineString([(0, v_cum), (40, v_cum)]).intersection(de.TECHO_ISLA)
-    if not cum.is_empty:
-        v.linea(list(cum.coords), lw="medio", color=ROJO, z=5)
-    for (u_, v0_, v1_) in ((17.0, v_cum - 0.6, de.D_PAS[1] - 0.3), (17.0, v_cum + 0.6, 24.6)):
-        v.flecha_simple((u_, v0_), (u_, v1_), color=ROJO, lw="fino", cab=1.4, z=6)
-    for pa, pb in ((de.SD(4.0, 11.5), de.SD(4.0, 2.0)), ((20.0, 11.0), (20.0, 2.0))):
+    v.poly(de.GARAJE, fc=F_EXIST, ec="k", lw="fino", z=2.5, hatch="xx", hatch_color="#b9b2a6")
+    dibujar_estructura_planta(v, etiquetas=False)
+    for pa, pb in ((de.SD(7.0, 11.0), de.SD(7.0, 2.5)), (de.SD(18.5, 11.0), de.SD(18.5, 2.5)),
+                   ((12.7, 11.5), (12.7, 2.5)), ((24.3, 9.0), (24.3, 2.5))):
         v.flecha_simple(pa, pb, color=AZUL, lw="medio", cab=1.6, z=6)
-    v.texto(de.SD(9.0, 9.5), "NAVE R1 - pend. 10 %", h=1.2, ang=ANG_DC + 90, color=AZUL, weight="bold", z=7)
-    v.texto((24.5, 4.0), "NAVE R2 - pend. 10 %", h=1.3, color=AZUL, weight="bold", z=7)
-    v.texto((17.0, 20.9), "TECHO DE LA ISLA\n2 aguas, alero +6.90", h=1.25, color=ROJO, weight="bold", z=7,
+    v.texto(de.SD(12.0, 9.0), "NAVE R1 - pend. 10 %", h=1.2, ang=ANG_DC + 90, color=AZUL, weight="bold", z=7)
+    v.texto((19.0, 4.2), "NAVE R2 - pend. 10 %", h=1.25, color=AZUL, weight="bold", z=7)
+    v.texto((16.6, 20.6), "ISLA DE RECREO\nsin techo en la 1.ª etapa", h=1.2, color=VERDE, weight="bold", z=7,
             linespacing=1.0)
+    v.texto((28.6, 10.6), "escalón R1/R2\ncon tapajuntas", h=0.95, color="#7b1fa2", z=7, linespacing=1.0)
     # canaletas y bajantes
-    for l in ([de.SD(0.3, 0.45), de.SD(de.S_VT1_FIN + 0.2, 0.45)], [(3.6, 0.45), (29.4, 0.45)]):
-        v.linea(l, lw="grueso", color="#1565c0", ls=(0, (3, 1.5)), z=5)
+    for l in ([de.SD(0.2, 0.28), de.SD(23.7, 0.28)], [(0.6, 0.28), (29.35, 0.28)]):
+        v.linea(l, lw="mgrueso", color="#1565c0", ls=(0, (3, 1.5)), z=5)
     for nom, c, tipo in de.columnas():
-        q = P2(c)
-        v.poly(Point(q).buffer(0.2, cap_style=3), fc="k" if tipo != "isla" else ROJO, ec="k", lw="fino", z=8)
-        if tipo in ("muro", "garaje"):
-            v.circulo(q + np.array([0.0, 0.0]), 0.9, fc="#90caf9", ec="#1565c0", lw="fino", z=8.5)
-    for c in de.columnas_isla_interiores():
-        v.poly(Point(c).buffer(0.2, cap_style=3), fc=ROJO, ec="k", lw="fino", z=8)
-    corte_marca(v, (U_CORTE, -1.5), (U_CORTE, 27.5), "1", lado=-1, h=2.2)
+        v.poly(de.cuadrado(nom, 0.35 if tipo == "isla" else 0.25), fc=ROJO if tipo == "isla" else "k", ec="k",
+               lw="fino", z=8)
+        if nom[0] in "CB" and nom != "C2":
+            v.circulo(P2(c), 0.9, fc="#90caf9", ec="#1565c0", lw="fino", z=8.5)
+    corte_marca(v, (U_CORTE, -1.5), (U_CORTE, v_fin_corte() + 1.5), "1", lado=-1, h=2.2)
     v.norte((196, 262), g.NORTE, largo=10)
     h.titulo_vista(212, 160, "PLANTA DE TECHOS", "ESC. 1/250", ancho=52)
-    _corte_1(h, 24.0, 32.0, etapa=1)
+    _corte_1(h, 22.0, 52.0, etapa=1)
     # ---- franja derecha
     x = h.x_franja + 2.5
-    filas = [["Nave R1 (fila A, pasillo A, motos, leña)", f"{de.TECHO_R1.area:.0f}", "3.45 → 4.75"],
-             ["Nave R2 (fila B, pasillo B)", f"{de.TECHO_R2.area:.0f}", "3.45 → 4.75"],
-             ["Techo de la isla (definitivo)", f"{de.TECHO_ISLA.area:.0f}", "6.90 → 8.20"]]
+    b0, b1 = de.TECHO_BAJO, de.altura_techo(de.D_COL_ISLA)
+    filas = [["Nave R1 (fila A, pasillo A, motos, leña)", f"{de.TECHO_R1.area:.0f}", f"{b0:.2f} → {b1:.2f}"],
+             ["Nave R2 (fila B, pasillo B)", f"{de.TECHO_R2.area:.0f}", f"{b0:.2f} → {b1:.2f}"],
+             ["TOTAL TECHADO 1.ª ETAPA", f"{de.TECHO_R1.area + de.TECHO_R2.area:.0f}", ""]]
     yb = h.tabla(x, 281, ["TECHO", "m²", "ALTURA (m)"], filas, [52, 14, 20], h_fila=4.0, h_txt=1.35,
                  alinear=["l", "r", "c"])
-    filas = [[k, val] for k, val in (("Gálibo libre (fondo de tijerales)", f"{de.GALIBO:.2f} m"),
+    filas = [[k, val] for k, val in (("Gálibo libre bajo tijerales", f"{de.GALIBO:.2f} m (cordón inf. +3.10)"),
                                      ("Pendiente de las naves", "10 % hacia los muros"),
-                                     ("Cobertura", "termoacústica TR-4 con PU 30 mm"),
-                                     ("Canaletas", "acero galv. 0.40 × 0.20 m"),
-                                     ("Bajantes", "PVC Ø 4\" en cada columna"))]
-    yb = h.tabla(x, yb - 7, ["CRITERIO", "VALOR"], filas, [46, 40], h_fila=3.9, h_txt=1.3, alinear=["l", "l"])
+                                     ("Cobertura", "TR-4 aluzinc prepintada 0.40 mm"),
+                                     ("Iluminación natural", "1 de cada 8 planchas traslúcida"),
+                                     ("Canaletas", "plancha galv. 0.6 mm, 0.30 × 0.20 m"),
+                                     ("Bajantes", "PVC SAP Ø 4\" junto a columnas"))]
+    yb = h.tabla(x, yb - 7, ["CRITERIO", "VALOR"], filas, [40, 46], h_fila=3.9, h_txt=1.3, alinear=["l", "l"])
     notas = [
-        "1. Las naves R1 y R2 cubren plazas y pasillos: el conductor y los pasajeros bajan del vehículo bajo techo.",
-        "2. Los tijerales llevan el cordón inferior horizontal a +3.10 m, de modo que entra una combi con parrilla y carga (2.85 m) sin tocar la estructura.",
-        "3. El agua de las naves va a canaletas junto a los muros colindantes y baja por las columnas a una red pluvial que descarga a la vía; el techo de la isla tiene canaletas propias.",
-        "4. El techo alto de la isla se construye en la 1.ª etapa: en la 2.ª se agrega el entrepiso del restaurante sin desmontar nada.",
+        "1. Las naves R1 y R2 cubren plazas, pasillos y motos: el conductor y los pasajeros bajan del vehículo bajo techo.",
+        "2. Los tijerales tienen el cordón inferior horizontal a +3.10 m: entra una combi con parrilla cargada (2.85 m) sin tocar la estructura.",
+        "3. El agua va a canaletas junto a los muros colindantes (nunca al vecino) y baja por bajantes junto a las columnas a la red pluvial que descarga a la calle.",
+        "4. La isla queda sin techo en la 1.ª etapa (jardín); el techo propio del restaurante se construye en la 2.ª etapa.",
+        "5. Estructura, perfiles y uniones: láminas E-01 a E-04.",
     ]
     h.notas(yb - 6, "NOTAS", notas, h=1.35, ancho_chars=66)
     h.guardar(pdf, os.path.join(png_dir, "A-03.png") if png_dir else None)
@@ -480,133 +466,128 @@ def _silueta_lateral(tipo, x_ini, sentido=1):
     return poly, cajas, ruedas
 
 
+def _dibujar_portico_elev(v: Vista, nombre, x_ini, columnas=True, lw_c="grueso", lw_a="fino", correas=True):
+    """Tijeral y columnas de un pórtico en elevación (x = distancia horizontal + x_ini, y = cota)."""
+    import estructura_er as ee
+    a = ee.RESULTADOS[nombre]
+    m = a["m"]
+    for e in m.elems:
+        (xi, yi), (xj, yj) = m.nodos[e.i], m.nodos[e.j]
+        if e.grupo.startswith("COL"):
+            continue
+        v.linea([(x_ini + xi, yi), (x_ini + xj, yj)], lw=lw_c if e.grupo in ("CS", "CI") else lw_a, z=5)
+    if columnas:
+        p = de.portico(nombre)
+        for col, x in ((p.col0, 0.0), (p.col1, p.L)):
+            if col == "VT-1":
+                continue
+            sec = ee.SECS[col]
+            top = de.altura_techo(p.dist_muro(p.p0) + x)
+            w = sec.b / 1000
+            v.poly(box(x_ini + x - w / 2, ee.ALT_DADO, x_ini + x + w / 2, top + 0.04), fc="#d9d9d9", ec="k",
+                   lw="fino", z=4.8)
+            v.poly(box(x_ini + x - 0.15 - w / 4, ee.ALT_DADO, x_ini + x + 0.15 + w / 4, ee.ALT_DADO + 0.02),
+                   fc="k", ec="k", lw="fino", z=4.9)
+    if correas:
+        T = a["info"]["T"]
+        for nd in T:
+            x, y = m.nodos[nd]
+            v.poly(box(x_ini + x - 0.025, y + 0.04, x_ini + x + 0.025, y + 0.14), fc="#5b7fa6", ec="k", lw="fino", z=5.2)
+    return a
+
+
+def _zapata_elev(v: Vista, x_col, tipo, x_ini, x_fin):
+    import estructura_er as ee
+    z = ee.ZAP_TIPOS[tipo]
+    y0 = -z["Df"]
+    v.poly(box(x_ini - 0.05, y0 - 0.10, x_fin + 0.05, y0), fc="#e6e6e6", ec="k", lw="fino", z=3)       # solado
+    v.poly(box(x_ini, y0, x_fin, y0 + z["h"]), fc="#cfcfcf", ec="k", lw="fino", z=3.2, hatch="..",
+           hatch_color="#8c8c8c")
+    d = z["dado"]
+    v.poly(box(x_col - d / 2, y0 + z["h"], x_col + d / 2, ee.ALT_DADO), fc="#cfcfcf", ec="k", lw="fino", z=3.4,
+           hatch="..", hatch_color="#8c8c8c")
+
+
 def _corte_1(h: Hoja, x0, y0, etapa=1, escala=100):
-    """Corte 1-1 por u = U_CORTE (perpendicular a B-C): fila B, pasillo B, isla."""
-    v = h.vista(x0, y0, escala, (-0.8, -1.6))
-    v_fin = U_CORTE * math.tan(math.radians(g.ANGULOS["B"]))
-    v.poly(box(-0.8, -1.6, v_fin + 1.5, 0.0), fc="#efe8da", ec="none", z=1, hatch="..", hatch_color="#c8b99a")
-    v.linea([(-0.8, 0.0), (v_fin + 1.5, 0.0)], lw="grueso", z=5)
-    v.poly(box(-0.15, 0.0, 0.0, 2.40), fc="#bdbdbd", ec="k", lw="fino", z=4)               # muro colindante
-    v.texto((-0.45, 1.2), "MURO\nVECINO", h=1.0, ang=90, z=7, linespacing=1.0)
-    # columna perimetral, tijeral y viga de borde
-    c0, c1 = de.D_COL_MURO, de.D_PAS[1] + 0.25
-    v.poly(box(c0 - 0.08, 0.0, c0 + 0.08, de.TECHO_BAJO), fc="#d9d9d9", ec="k", lw="fino", z=4)
-    v.poly(box(c0 - 0.6, -1.5, c0 + 0.6, -0.9), fc="#cfcfcf", ec="k", lw="fino", z=3, hatch="..", hatch_color="#8c8c8c")
-    top0, top1 = de.TECHO_BAJO, de.TECHO_BAJO + de.PENDIENTE * (c1 - c0)
-    v.linea([(c0, de.CORDON_INF), (c1, de.CORDON_INF)], lw="medio", z=5)
-    v.linea([(c0, top0), (c1, top1)], lw="medio", z=5)
-    n = 8
-    for i in range(n + 1):
-        xa = c0 + (c1 - c0) * i / n
-        ya = top0 + (top1 - top0) * i / n
-        v.linea([(xa, de.CORDON_INF), (xa, ya)], lw="fino", z=5)
-        if i < n:
-            xb = c0 + (c1 - c0) * (i + 1) / n
-            yb = top0 + (top1 - top0) * (i + 1) / n
-            v.linea([(xa, de.CORDON_INF), (xb, yb)] if i % 2 == 0 else [(xa, ya), (xb, de.CORDON_INF)], lw="fino", z=5)
-    v.poly(Polygon([(c0 - 0.3, top0 + 0.05), (c1 + 0.1, top1 + 0.05), (c1 + 0.1, top1 + 0.12),
-                    (c0 - 0.3, top0 + 0.12)]), fc="#1f4e79", ec="none", z=5.5)
-    v.poly(box(c0 - 0.55, top0 - 0.15, c0 - 0.15, top0 + 0.1), fc="#90caf9", ec="#1565c0", lw="fino", z=5.6)  # canaleta
-    # columna de la isla (2 pisos) y techo alto
-    ci = c1
-    v.poly(box(ci - 0.10, 0.0, ci + 0.10, de.ALERO_ISLA), fc="#d9d9d9", ec="k", lw="fino", z=4)
-    v.poly(box(ci - 0.95, -1.5, ci + 0.95, -0.9), fc="#cfcfcf", ec="k", lw="fino", z=3, hatch="..", hatch_color="#8c8c8c")
-    c2 = de.D_INT[1] + 0.25
-    v.poly(box(c2 - 0.10, 0.0, c2 + 0.10, de.ALERO_ISLA + 0.5), fc="#d9d9d9", ec="k", lw="fino", z=4)
-    v.poly(box(c2 - 0.95, -1.5, c2 + 0.95, -0.9), fc="#cfcfcf", ec="k", lw="fino", z=3, hatch="..", hatch_color="#8c8c8c")
-    v_cum = (de.D_PAS[1] + 25.0) / 2
-    alero0, alero1 = de.D_PAS[1] - 0.6, v_fin - 0.3
-    v.linea([(alero0, de.ALERO_ISLA), (v_cum, de.CUMBRERA_ISLA), (alero1, de.ALERO_ISLA)], lw="mgrueso", color=ROJO, z=6)
-    v.linea([(alero0, de.ALERO_ISLA - 0.3), (alero1, de.ALERO_ISLA - 0.3)], lw="fino", z=5)
+    """Corte 1-1 por u = U_CORTE (pórtico P-8): fila B, pasillo B e isla."""
+    import estructura_er as ee
+    v = h.vista(x0, y0, escala, (-0.8, -1.7))
+    v_fin = v_fin_corte()
+    v.poly(box(-0.8, -1.7, v_fin + 1.2, 0.0), fc="#efe8da", ec="none", z=1, hatch="..", hatch_color="#c8b99a")
+    v.linea([(-0.8, 0.0), (v_fin + 1.2, 0.0)], lw="grueso", z=5)
+    for a_, b_ in ((0.0, de.MURO), (v_fin - de.MURO, v_fin)):
+        v.poly(box(a_, 0.0, b_, 2.40), fc="#bdbdbd", ec="k", lw="fino", z=4)
+    v.texto((-0.45, 1.2), "MURO\nCOLINDANTE", h=0.95, ang=90, z=7, linespacing=1.0)
+    p = de.portico("P-8")
+    c0, c1 = p.dist_muro(p.p0), p.dist_muro(p.p1)
+    _dibujar_portico_elev(v, "P-8", c0)
+    _zapata_elev(v, c0, ee.TIPO_ZAPATA[p.col0], 0.0, ee.ZAP_TIPOS["Z-1"]["L"])
+    zi = ee.ZAP_TIPOS[ee.TIPO_ZAPATA[p.col1]]
+    _zapata_elev(v, c1, ee.TIPO_ZAPATA[p.col1], c1 - zi["L"] / 2, c1 + zi["L"] / 2)
+    top0, top1 = de.altura_techo(c0), de.altura_techo(c1)
+    # cobertura, canaleta, amarres y bajante
+    k = (top1 - top0) / (c1 - c0)
+    cob = lambda x: top0 + k * (x - c0) + 0.16
+    v.linea([(0.18, cob(0.18)), (c1 + 0.12, cob(c1 + 0.12))], lw="mgrueso", color=AZUL, z=5.5)
+    v.poly(box(0.17, top0 - 0.17, 0.40, top0 + 0.03), fc="#90caf9", ec="#1565c0", lw="fino", z=5.6)
+    v.linea([(0.55, top0 - 0.15), (0.55, 0.15)], lw="medio", color="#1565c0", ls=(0, (4, 2)), z=5.6)
+    for x_, y_ in ((c0, top0), (c1, top1)):
+        v.poly(box(x_ - 0.05, y_ - 0.05, x_ + 0.05, y_ + 0.05), fc="white", ec="k", lw="fino", z=5.7)
+    # vehículo en la fila B
+    poly, cajas, ruedas = _silueta_lateral("combi", 0.6, 1)
+    v.poly(poly, fc="#f2f2f2", ec="k", lw="medio", z=6)
+    for c in cajas:
+        v.poly(c, fc="#e0d6c3", ec="k", lw="fino", z=6, hatch="//", hatch_color="#8c7b63")
+    for r in ruedas:
+        v.circulo(r, 0.33 * v.k, fc="#333333", ec="k", lw="fino", z=6.5)
+    v.poly(box(0.15 + 0.85, 0.0, 0.15 + 1.0, 0.12), fc="#666666", ec="none", z=6)                  # tope de llanta
     if etapa == 1:
-        v.linea([(ci, de.NPT2), (v_fin - 0.6, de.NPT2)], lw="fino", ls=(0, (6, 3)), color=GRIS, z=4)
-        v.texto(((ci + v_fin) / 2, de.NPT2 + 0.3), "entrepiso del restaurante (2.ª etapa) +3.60", h=1.15,
-                color=GRIS, z=7)
-    # vehículos: combi en la fila B y pick-up en la fila C (de culata)
-    vehs = [("combi", 0.6, 1)] + ([("pickup", de.D_INT[1] - 0.45 - 5.33, -1)] if etapa == 1 else [])
-    for tipo, x_ini, sent in vehs:
-        poly, cajas, ruedas = _silueta_lateral(tipo, x_ini, sent)
-        v.poly(poly, fc="#f2f2f2", ec="k", lw="medio", z=6)
-        for c in cajas:
-            v.poly(c, fc="#e0d6c3", ec="k", lw="fino", z=6, hatch="//", hatch_color="#8c7b63")
-        for r in ruedas:
-            v.circulo(r, 0.33 * v.k, fc="#333333", ec="k", lw="fino", z=6.5)
-    v.cota((3.5, 0.0), (3.5, de.CORDON_INF - 0.10), offset_mm=0, h=1.4, texto="3.00 libre", ext=False)
-    v.cota((4.8, 0.0), (4.8, 2.85), offset_mm=0, h=1.3, texto="2.85", ext=False)
+        for xx in (16.0, 19.5, 23.0):
+            v.circulo((xx, 1.0), 0.9 * v.k, fc="#b9d7a8", ec="#5c8a3e", lw="fino", z=6)
+            v.linea([(xx, 0.0), (xx, 0.4)], lw="medio", color="#6d4c41", z=6)
+        v.poly(box(14.4, 0.40, 15.6, 0.45), fc="#c8a27a", ec="k", lw="fino", z=6)                     # banca
+        lp._persona(v, 17.6, 0.0)
+        v.linea([(c1, top1 + 0.06), (c1, top1 + 0.55)], lw="fino", ls=(0, (3, 2)), color=ROJO, z=5)
+        v.texto((c1 + 0.3, top1 + 0.75), "empalme para el restaurante (2.ª etapa)", h=1.05, color=ROJO,
+                ha="left", z=7)
+    else:
+        ci = c1
+        v.poly(box(ci - 0.10, top1, ci + 0.10, de.ALERO_ISLA), fc="#eeeeee", ec="k", lw="fino", z=4.7)
+        v_cum = (ci + v_fin) / 2
+        v.poly(box(v_cum - 0.10, ee.ALT_DADO, v_cum + 0.10, de.CUMBRERA_ISLA), fc="#eeeeee", ec="k", lw="fino", z=4.7)
+        _zapata_elev(v, v_cum, "Z-2", v_cum - 0.75, v_cum + 0.75)
+        alero0, alero1 = ci - 0.6, v_fin - 0.3
+        v.linea([(alero0, de.ALERO_ISLA), (v_cum, de.CUMBRERA_ISLA), (alero1, de.ALERO_ISLA)], lw="mgrueso",
+                color=ROJO, z=6)
+        v.linea([(ci, de.ALERO_ISLA - 0.3), (alero1, de.ALERO_ISLA - 0.3)], lw="fino", z=5)
+    v.cota((3.4, 0.0), (3.4, de.CORDON_INF - 0.04), offset_mm=0, h=1.35, texto="3.06 libre", ext=False)
+    v.cota((4.8, 0.0), (4.8, 2.85), offset_mm=0, h=1.25, texto="2.85", ext=False)
     tramos = [(0.15, 6.15, "FILA B 6.00"), (6.15, 13.15, "PASILLO 7.00")]
-    tramos.append((13.15, 18.85, "FILA C 5.70") if etapa == 1 else (13.15, v_fin - 1.15, "RESTAURANTE"))
-    for (a, b, t) in tramos:
-        v.cota((a, -0.25), (b, -0.25), offset_mm=5, lado=-1, texto=t, h=1.3)
-    for z_, txt in ((de.CUMBRERA_ISLA, "+8.20"), (de.ALERO_ISLA, "+6.90"), (top1, f"+{top1:.2f}"),
-                    (top0, f"+{top0:.2f}"), (de.CORDON_INF, "+3.10"), (0.0, "±0.00")):
-        q = v.T((v_fin + 1.2, z_))
-        v.ax.add_patch(MplPolygon([q, q + np.array([-1.2, 1.4]), q + np.array([1.2, 1.4])], closed=True, fc="white",
+    tramos.append((13.15, v_fin - 0.15, "ISLA DE RECREO (JARDÍN)" if etapa == 1 else "RESTAURANTE"))
+    for (a_, b_, t) in tramos:
+        v.cota((a_, -0.25), (b_, -0.25), offset_mm=4, lado=-1, texto=t, h=1.3)
+    v.cota((c0, -1.65), (c1, -1.65), offset_mm=3, lado=-1, texto=f"LUZ {c1 - c0:.2f} (P-8)", h=1.25)
+    niveles = [(top1, f"+{top1:.2f}"), (top0, f"+{top0:.2f}"), (de.CORDON_INF, "+3.10"), (0.0, "±0.00")]
+    if etapa == 2:
+        niveles = [(de.CUMBRERA_ISLA, "+8.20"), (de.ALERO_ISLA, "+6.90"), (de.NPT2, "+3.60")] + niveles
+    for z_, txt in niveles:
+        q = v.T((v_fin + 0.6, z_))
+        v.ax.add_patch(MplPolygon([q, q + np.array([-1.1, 1.3]), q + np.array([1.1, 1.3])], closed=True, fc="white",
                                   ec="k", lw=LW["fino"], zorder=9))
-        v.ax.text(q[0] + 1.8, q[1] + 1.6, txt, fontsize=pt(1.3), va="bottom", zorder=9)
-    v.texto((3.0, 4.35), "NAVE R2", h=1.3, color=AZUL, weight="bold", z=8)
-    v.texto((16.0, 8.6) if etapa == 2 else (16.0, 7.9), "TECHO ALTO DE LA ISLA", h=1.3, color=ROJO, weight="bold", z=8)
+        v.ax.text(q[0] + 1.6, q[1] + 1.4, txt, fontsize=pt(1.25), va="bottom", zorder=9)
+    rot = dict(h=1.1, z=8, ha="left")
+    v.texto((-0.6, top0 + 0.75), f"COLUMNA {ee.COL_TIPO[p.col0]} {ee.SECS[p.col0].txt.replace('Tubo cuadrado ', '')}",
+            **rot)
+    v.texto((c1 + 0.3, 2.6), f"COLUMNA {ee.COL_TIPO[p.col1]}\n{ee.SECS[p.col1].txt.replace('Tubo cuadrado ', '')}",
+            linespacing=1.0, color=ROJO, **rot)
+    v.texto((7.4, (top0 + top1) / 2 + 0.55), f"TIJERAL {p.tipo} - COBERTURA TR-4", h=1.15, z=8, color=AZUL,
+            weight="bold")
+    v.texto((1.6, -1.05), "Z-1", h=1.1, z=8, weight="bold")
+    v.texto((c1 + 0.95, -1.15), ee.TIPO_ZAPATA[p.col1], h=1.1, z=8, weight="bold")
     v.texto((9.6, 1.0), "PASILLO B", h=1.3, z=8)
     titulo = "CORTE 1-1 (1.ª ETAPA)" if etapa == 1 else "CORTE 1-1 (2.ª ETAPA)"
-    h.titulo_vista(x0 - 4, y0 - 10, titulo, f"ESC. 1/{escala}", ancho=60)
+    h.titulo_vista(x0 - 4, y0 - 12, titulo, f"ESC. 1/{escala}", ancho=60)
     return v
-
-
-def lamina_E01(pdf, png_dir):
-    h = Hoja("E-01", "ESTRUCTURA METÁLICA Y CIMENTACIÓN", "ESTRUCTURAS", "INDICADA", 5, TOTAL,
-             subtitulo="COLUMNAS, ZAPATAS, VIGAS Y TIJERALES")
-    v = h.vista(X0, Y0, ESC, ORIGEN)
-    v.poly(de.LOTE, fc="white", ec="k", lw="grueso", z=1)
-    v.poly(de.ISLA, fc="#fbeee9", ec=ROJO, lw="fino", z=1.5)
-    v.poly(de.GARAJE, fc=F_EXIST, ec="k", lw="fino", z=1.5, hatch="xx", hatch_color="#b9b2a6")
-    v.poly(de.LENA, fc=F_EXIST, ec="k", lw="fino", z=1.5, hatch="xx", hatch_color="#b9b2a6")
-    for p in de.PLAZAS_1:
-        v.poly(p.poly, fc="none", ec=GRIS_CLARO, lw="fino", z=1.6)
-    for nave, a, b in lineas_tijerales():
-        v.linea([a, b], lw="fino", color="#5b7fa6", z=4)
-    for l in vigas_borde():
-        v.linea(l, lw="mgrueso", color="k", z=4.5)
-    v.linea([de.ESQ_ISLA, de.COL_GARAJE], lw="mgrueso", color="#7b1fa2", z=4.6)
-    zap = ee.ZAP
-    for nom, c, tipo in de.columnas():
-        q = P2(c)
-        L_ = zap["isla"] if tipo == "isla" else (zap["garaje"] if tipo == "garaje" else zap["perimetro"])
-        v.poly(Point(q).buffer(L_ / 2, cap_style=3), fc="none", ec="k", lw="fino", ls=(0, (4, 2)), z=5)
-        v.poly(Point(q).buffer(0.12, cap_style=3), fc=ROJO if tipo == "isla" else "k", ec="k", lw="fino", z=8)
-        v.texto(q + np.array([0.0, L_ / 2 + 0.45]), nom, h=1.1, z=9, weight="bold",
-                color=ROJO if tipo == "isla" else "k")
-    for c in de.columnas_isla_interiores():
-        v.poly(Point(c).buffer(zap["isla"] / 2, cap_style=3), fc="none", ec="k", lw="fino", ls=(0, (4, 2)), z=5)
-        v.poly(Point(c).buffer(0.12, cap_style=3), fc=ROJO, ec="k", lw="fino", z=8)
-    v.texto((26.8, 9.0), "VT-1 W14x26", h=1.25, color="#7b1fa2", weight="bold", ang=-55, z=9)
-    v.texto(de.SD(12.0, 7.5), f"TIJERALES CADA {ee.SEP_TIJ:.2f} m", h=1.2, ang=ANG_DC, color="#5b7fa6", z=9)
-    v.texto((10.5, 4.5), f"TIJERALES CADA {ee.SEP_TIJ:.2f} m", h=1.2, ang=90, color="#5b7fa6", z=9)
-    marca_norte(v)
-    v.escala_grafica((215, 20), metros=10, paso=2)
-    h.titulo_vista(80, 23, "PLANTA DE ESTRUCTURA Y CIMENTACIÓN", "ESC. 1/150")
-    # ---- franja derecha
-    x = h.x_franja + 2.5
-    filas = [[k, val] for k, val in ee.resumen()]
-    import textwrap
-    y = 282
-    h.texto(x, y, "PREDIMENSIONAMIENTO (LRFD)", h=2.0, weight="bold", va="top")
-    y -= 5
-    for k, val in filas:
-        for j, linea in enumerate(textwrap.wrap(f"{k}: {val}", 68)):
-            h.texto(x + (0 if j == 0 else 3), y, linea, h=1.25, va="top")
-            y -= 2.6
-        y -= 0.7
-    filas = [[f[0][:50], f"{f[1]}", f[2], f"{f[3]:,.0f}"] for f in ee.METRADO]
-    yb = h.tabla(x, y - 4, ["ELEMENTO", "CANT.", "UND", "kg"], filas, [52, 11, 9, 14], h_fila=3.6, h_txt=1.15,
-                 alinear=["l", "r", "c", "r"])
-    h.texto(x, yb - 2.6, f"TOTAL ACERO ESTRUCTURAL ≈ {ee.ACERO_KG:,.0f} kg", h=1.5, weight="bold")
-    notas = [
-        "1. Predimensionamiento de anteproyecto. Antes de construir: estudio de mecánica de suelos y cálculo estructural firmado por ingeniero colegiado.",
-        "2. Columnas de la isla (rojo) y sus zapatas se dimensionan desde la 1.ª etapa para el restaurante de 2 pisos.",
-        "3. Acero ASTM A36 / A572 (W), A500 (HSS y tubos LAC); pintura anticorrosiva epóxica + esmalte.",
-        "4. El perfil del tijeral típico y las alturas se muestran en el corte 1-1 de la lámina A-03.",
-    ]
-    h.notas(yb - 7, "NOTAS", notas, h=1.3, ancho_chars=68)
-    h.guardar(pdf, os.path.join(png_dir, "E-01.png") if png_dir else None)
 
 
 # ==========================================================================
@@ -677,19 +658,14 @@ def _planta_restaurante(h: Hoja, x0, y0, piso):
             v.texto(c - np.array([0, 0.05]), f"{pol.area:.1f} m²", h=1.1, z=8, va="top")
     v.poly(base, fc="none", ec="k", lw="mgrueso", z=5)
     # columnas
-    cols = [c for _, c, t in de.columnas() if t == "isla"] + de.columnas_isla_interiores()
+    cols = [c for _, c, t in de.columnas() if t == "isla"]
     for c in cols:
         q = locp(c)
         v.poly(box(q[0] - 0.1, q[1] - 0.1, q[0] + 0.1, q[1] + 0.1), fc="k", ec="k", lw="fino", z=7)
-    # escalera en U (2 tramos de 1.20 m) y ascensor
+    # escalera en U (2 tramos de 1.20 m, 9 pasos de 0.28 m por tramo); sin ascensor
     for k in range(9):
         v.poly(RLd(1.25 + k * 0.28, 1.25 + (k + 1) * 0.28, 17.7, 18.9), fc="white", ec="k", lw="fino", z=6)
         v.poly(RLd(1.25 + k * 0.28, 1.25 + (k + 1) * 0.28, 19.0, 20.1), fc="white", ec="k", lw="fino", z=6)
-    asc = RLd(5.7, 7.2, 17.7, 19.3)
-    v.poly(asc, fc="#eef6fb", ec="k", lw="medio", z=6)
-    q = np.asarray(asc.exterior.coords)[:4]
-    v.linea([q[0], q[2]], lw="fino", z=6.1)
-    v.linea([q[1], q[3]], lw="fino", z=6.1)
     if piso == 1:
         # cocina: horno pollero, parrilla, campana y mesa
         for nombre, (s0, s1, d0, d1), fc in (("HP", (1.4, 2.9, 13.3, 14.4), "#e9b98d"),
@@ -743,17 +719,17 @@ def lamina_A04(pdf, png_dir):
              subtitulo="2.ª ETAPA: PLANTAS (ESQUEMA) Y CORTE")
     _planta_restaurante(h, 10.0, 138.0, 1)
     _planta_restaurante(h, 162.0, 138.0, 2)
-    v = _corte_1(h, 24.0, 29.0, etapa=2)
+    v = _corte_1(h, 22.0, 31.0, etapa=2)
     # contenido del restaurante en el corte (2.ª etapa)
-    ci, v_fin = de.D_PAS[1] + 0.25, U_CORTE * math.tan(math.radians(g.ANGULOS["B"]))
-    v.poly(box(ci, de.NPT2 - 0.42, v_fin - 0.6, de.NPT2), fc="#bdbdbd", ec="k", lw="fino", z=6)
-    v.poly(box(ci - 0.03, 0.0, ci + 0.03, de.NPT2 - 0.42), fc="#cfe6f4", ec="#4a90c2", lw="fino", z=6)
-    v.poly(box(v_fin - 1.65, 0.0, v_fin - 1.59, de.NPT2 - 0.42), fc="#cfe6f4", ec="#4a90c2", lw="fino", z=6)
-    v.poly(box(v_fin - 0.66, de.NPT2, v_fin - 0.6, de.NPT2 + 1.1), fc="#cfe6f4", ec="#4a90c2", lw="fino", z=6)
+    ci, v_fin = de.D_COL_ISLA, v_fin_corte()
+    v.poly(box(ci, de.NPT2 - 0.30, v_fin - 0.15, de.NPT2), fc="#bdbdbd", ec="k", lw="fino", z=6)
+    v.poly(box(ci + 0.12, 0.0, ci + 0.18, de.NPT2 - 0.30), fc="#cfe6f4", ec="#4a90c2", lw="fino", z=6)
+    v.poly(box(v_fin - 1.21, 0.0, v_fin - 1.15, de.NPT2 - 0.30), fc="#cfe6f4", ec="#4a90c2", lw="fino", z=6)
+    v.poly(box(v_fin - 0.21, de.NPT2, v_fin - 0.15, de.NPT2 + 1.1), fc="#cfe6f4", ec="#4a90c2", lw="fino", z=6)
     for xx in np.arange(ci + 1.6, v_fin - 2.0, 2.2):
         v.poly(box(xx - 0.4, 0.72, xx + 0.4, 0.76), fc="white", ec="k", lw="fino", z=6)
         v.poly(box(xx - 0.4, de.NPT2 + 0.72, xx + 0.4, de.NPT2 + 0.76), fc="white", ec="k", lw="fino", z=6)
-    for xx, zz in ((ci + 2.6, 0.0), (ci + 5.5, de.NPT2), (ci + 7.8, de.NPT2)):
+    for xx, zz in ((ci + 2.6, 0.0), (ci + 5.5, de.NPT2), (ci + 8.8, de.NPT2)):
         lp._persona(v, xx, zz)
     v.texto((ci + 4.2, 2.4), "SALÓN (1.er piso)", h=1.3, weight="bold", z=8)
     v.texto((ci + 4.2, de.NPT2 + 2.2), "SALÓN - TERRAZA (2.º piso)", h=1.3, weight="bold", z=8)
@@ -775,10 +751,10 @@ def lamina_A04(pdf, png_dir):
              ["Mesas de 4 (esquema)", "≈ " + f"{int((sum(sal1) + sum(sal2)) / 4.6)}"]]
     yb = h.tabla(x, yb - 7, ["RESUMEN", ""], filas, [56, 30], h_fila=3.8, h_txt=1.3, alinear=["l", "r"])
     notas = [
-        "1. Esquema de la 2.ª etapa: el restaurante se construye bajo el techo de la isla (1.ª etapa); se agregan entrepiso de losa colaborante, cerramientos, cocina e instalaciones.",
+        "1. Esquema de la 2.ª etapa: sobre las columnas del borde de la isla (1.ª etapa) se agregan columnas interiores, entrepiso de losa colaborante, techo propio, cerramientos, cocina e instalaciones.",
         "2. Cocina con horno pollero a leña, parrilla y freidora bajo campana; la leña llega del almacén existente cruzando el pasillo A.",
         "3. Ingresos: P-1 (jirón), P-3 (calle lateral), desde el estacionamiento (pasillo B) e ingreso accesible frente a la plaza 01.",
-        "4. Accesibilidad: ascensor y SS.HH. accesible en cada piso (A.120). Verificar retiro municipal: el 1.er piso se retira 1.00 m de las calles (porche).",
+        "4. Sin ascensor: el 1.er piso concentra el ingreso accesible, el SS.HH. accesible y la carta completa (A.120); el 2.º piso es terraza con escalera. Verificar con la municipalidad la exigencia de accesibilidad vigente y el retiro de 1.00 m (porche).",
     ]
     h.notas(yb - 6, "NOTAS", notas, h=1.35, ancho_chars=66)
     h.guardar(pdf, os.path.join(png_dir, "A-04.png") if png_dir else None)
@@ -792,8 +768,9 @@ def generar(salida_dir, png_dir=None, solo=None):
     laminas = [("A-01", lambda p: lamina_planta(p, png_dir, 1)),
                ("A-02", lambda p: lamina_planta(p, png_dir, 2)),
                ("A-03", lambda p: lamina_A03(p, png_dir)),
-               ("A-04", lambda p: lamina_A04(p, png_dir)),
-               ("E-01", lambda p: lamina_E01(p, png_dir))]
+               ("A-04", lambda p: lamina_A04(p, png_dir))]
+    import laminas_estructura_er as le
+    laminas += [(cod, (lambda f: (lambda p: f(p, png_dir)))(fn)) for cod, fn in le.LAMINAS]
     with PdfPages(ruta) as pdf:
         for cod, fn in laminas:
             if solo and cod not in solo:
